@@ -1,0 +1,94 @@
+package com.pettoon.backend.global.exception;
+
+import com.pettoon.backend.global.common.BaseResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.util.List;
+
+@Slf4j
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    // Custom Exception
+    @ExceptionHandler(CustomException.class)
+    public ResponseEntity<BaseResponse<Void>> handleCustomException(
+            CustomException e,
+            HttpServletRequest request
+    ) {
+        CustomErrorCode errorCode = e.getCustomErrorCode();
+
+        log.warn("CustomException - url: {}, method: {}, status: {}, code: {}",
+                request.getRequestURI(),
+                request.getMethod(),
+                errorCode.getHttpStatus(),
+                errorCode.getCode());
+
+        return ResponseEntity
+                .status(errorCode.getHttpStatus())
+                .body(BaseResponse.fail(errorCode.getCode(), e.getMessage()));
+    }
+
+    // @Valid Exception
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<BaseResponse<List<FieldErrorDetail>>> handleValidException(
+            MethodArgumentNotValidException e,
+            HttpServletRequest request
+    ) {
+        List<FieldErrorDetail> errors = e.getBindingResult()
+                .getFieldErrors()
+                .stream()
+                .map(error -> new FieldErrorDetail(
+                        error.getField(),
+                        error.getDefaultMessage()
+                ))
+                .toList();
+
+        log.warn("ValidationException - url: {}, method: {}, invalidFields: {}",
+                request.getRequestURI(),
+                request.getMethod(),
+                errors.stream().map(FieldErrorDetail::field).toList());
+
+        return buildResponseEntity(CustomErrorCode.INVALID_INPUT, errors);
+    }
+
+    // 기타 Exception
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<BaseResponse<Void>> handleException(
+            Exception e,
+            HttpServletRequest request
+    ) {
+        log.error("UnhandledException - url: {}, method: {}, exceptionType: {}",
+                request.getRequestURI(),
+                request.getMethod(),
+                e.getClass().getSimpleName());
+
+        return buildResponseEntity(CustomErrorCode.INTERNAL_SERVER_ERROR);
+    }
+
+    // 공통 응답 생성
+    private ResponseEntity<BaseResponse<Void>> buildResponseEntity(
+            CustomErrorCode errorCode
+    ) {
+        return ResponseEntity
+                .status(errorCode.getHttpStatus())
+                .body(BaseResponse.fail(errorCode));
+    }
+
+    private <T> ResponseEntity<BaseResponse<T>> buildResponseEntity(
+            CustomErrorCode errorCode,
+            T data
+    ) {
+        return ResponseEntity
+                .status(errorCode.getHttpStatus())
+                .body(BaseResponse.fail(errorCode, data));
+    }
+
+    // Validation 오류 상세 정보
+    public record FieldErrorDetail(String field, String message) {
+    }
+}
