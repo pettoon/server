@@ -30,6 +30,9 @@ dependencies {
     // DB (Temporary)
     runtimeOnly 'com.h2database:h2'
 
+    // H2 Console
+    developmentOnly 'org.springframework.boot:spring-boot-h2console'
+
     // Lombok
     compileOnly 'org.projectlombok:lombok'
     annotationProcessor 'org.projectlombok:lombok'
