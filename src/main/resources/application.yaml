@@ -2,6 +2,14 @@ spring:
   application:
     name: pettoon-backend
 
+  # 프로파일을 지정하지 않으면 local로 실행합니다.
+  #  - local: 개발자 PC용. application-local.yaml(Git 제외)이 있으면 그 설정을 쓰고,
+  #           없으면 아래 기본값(인메모리 H2)으로 실행됩니다.
+  #  - dev  : 개발서버 (AWS RDS PostgreSQL, 접속 정보는 환경변수)
+  profiles:
+    default: local
+
+  # 기본값: 인메모리 H2 (앱을 끄면 데이터가 사라집니다)
   datasource:
     url: jdbc:h2:mem:pettoon
     driver-class-name: org.h2.Driver

@@ -40,7 +40,3 @@ out/
 .env
 .env.*
 !.env.example
-
-### Local configuration ###
-application-local.yaml
-application-local.yml
