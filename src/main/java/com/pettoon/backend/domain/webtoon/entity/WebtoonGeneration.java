@@ -1,3 +1,4 @@
+
 package com.pettoon.backend.domain.webtoon.entity;
 
 import com.pettoon.backend.domain.pet.entity.Pet;
@@ -37,7 +38,7 @@ public class WebtoonGeneration extends BaseEntity {
     private String style;
 
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "source_image_urls", nullable = false)
+    @Column(name = "source_image_urls", nullable = false, columnDefinition = "jsonb")
     private List<String> sourceImageUrls;
 
     @Column(name = "status", nullable = false, length = 20)

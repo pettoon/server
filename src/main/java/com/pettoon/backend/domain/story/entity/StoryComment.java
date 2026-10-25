@@ -1,3 +1,4 @@
+
 package com.pettoon.backend.domain.story.entity;
 
 import com.pettoon.backend.domain.user.entity.User;
@@ -24,6 +25,10 @@ public class StoryComment extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "parent_comment_id")
+    private StoryComment parentComment;
 
     @Column(name = "content", nullable = false, columnDefinition = "TEXT")
     private String content;

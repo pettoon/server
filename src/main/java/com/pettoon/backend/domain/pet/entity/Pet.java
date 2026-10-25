@@ -1,3 +1,4 @@
+
 package com.pettoon.backend.domain.pet.entity;
 
 import com.pettoon.backend.domain.user.entity.User;
@@ -19,8 +20,8 @@ public class Pet extends BaseEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false)
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id", nullable = false, unique = true)
     private User user;
 
     @Column(name = "name", nullable = false, length = 50)
