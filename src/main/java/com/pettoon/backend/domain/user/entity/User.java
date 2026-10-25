@@ -24,8 +24,14 @@ public class User extends BaseEntity {
     @Column(name = "nickname", nullable = false, length = 50)
     private String nickname;
 
+    @Column(name = "email", length = 255)
+    private String email;
+
     @Column(name = "profile_image_url", columnDefinition = "TEXT")
     private String profileImageUrl;
+
+    @Column(name = "introduction", length = 100)
+    private String introduction;
 
     @Column(name = "terms_agreed_at")
     private LocalDateTime termsAgreedAt;
@@ -33,9 +39,15 @@ public class User extends BaseEntity {
     @Column(name = "privacy_agreed_at")
     private LocalDateTime privacyAgreedAt;
 
+    @Column(name = "age_agreed_at")
+    private LocalDateTime ageAgreedAt;
+
     @Column(name = "notification_enabled", nullable = false)
     private boolean notificationEnabled = false;
 
-    @Column(name = "neighborhood", length = 100)
-    private String neighborhood;
+    @Column(name = "refresh_token_hash", length = 255)
+    private String refreshTokenHash;
+
+    @Column(name = "refresh_token_expires_at")
+    private LocalDateTime refreshTokenExpiresAt;
 }

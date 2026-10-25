@@ -1,3 +1,4 @@
+
 package com.pettoon.backend.domain.webtoon.entity;
 
 import com.pettoon.backend.domain.album.entity.Album;
@@ -7,8 +8,11 @@ import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDate;
+import java.util.List;
 
 @Entity
 @Table(name = "webtoons")
@@ -35,8 +39,15 @@ public class Webtoon extends BaseEntity {
     @Column(name = "image_url", nullable = false, columnDefinition = "TEXT")
     private String imageUrl;
 
+    @Column(name = "title", length = 200)
+    private String title;
+
     @Column(name = "content", length = 100)
     private String content;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "hashtags")
+    private List<String> hashtags;
 
     @Column(name = "record_date", nullable = false)
     private LocalDate recordDate;
