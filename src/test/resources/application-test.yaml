@@ -1,0 +1,2 @@
+jwt:
+  secret: pettoon-test-only-jwt-secret-key-12345678901234567890
