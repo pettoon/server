@@ -1,0 +1,76 @@
+package com.pettoon.backend.domain.auth.controller;
+
+import com.pettoon.backend.domain.auth.dto.KakaoLoginRequest;
+import com.pettoon.backend.domain.auth.dto.KakaoLoginResponse;
+import com.pettoon.backend.domain.auth.dto.SignupRequest;
+import com.pettoon.backend.domain.auth.dto.TokenReissueRequest;
+import com.pettoon.backend.domain.auth.dto.TokenResponse;
+import com.pettoon.backend.global.common.BaseResponse;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@Tag(name = "Auth", description = "인증 및 회원가입 API")
+@RestController
+@RequestMapping("/api/auth")
+public class AuthController {
+
+    @Operation(
+            summary = "카카오 로그인",
+            description = "카카오 Access Token을 검증하고 기존 회원 여부를 확인합니다."
+    )
+    @ApiResponse(responseCode = "200", description = "로그인 성공")
+    @PostMapping("/kakao")
+    public ResponseEntity<BaseResponse<KakaoLoginResponse>> kakaoLogin(
+            @RequestBody KakaoLoginRequest request
+    ) {
+        return notImplemented();
+    }
+
+    @Operation(
+            summary = "회원가입",
+            description = "카카오 계정 정보와 필수 약관 동의를 바탕으로 회원가입합니다."
+    )
+    @ApiResponse(responseCode = "200", description = "회원가입 성공")
+    @PostMapping("/signup")
+    public ResponseEntity<BaseResponse<TokenResponse>> signup(
+            @RequestBody SignupRequest request
+    ) {
+        return notImplemented();
+    }
+
+    @Operation(
+            summary = "토큰 재발급",
+            description = "Refresh Token을 이용하여 Access Token과 Refresh Token을 재발급합니다."
+    )
+    @ApiResponse(responseCode = "200", description = "토큰 재발급 성공")
+    @PostMapping("/reissue")
+    public ResponseEntity<BaseResponse<TokenResponse>> reissue(
+            @RequestBody TokenReissueRequest request
+    ) {
+        return notImplemented();
+    }
+
+    @Operation(
+            summary = "로그아웃",
+            description = "현재 사용자의 로그아웃을 처리합니다.",
+            security = @SecurityRequirement(name = "bearerAuth")
+    )
+    @ApiResponse(responseCode = "200", description = "로그아웃 성공")
+    @PostMapping("/logout")
+    public ResponseEntity<BaseResponse<Void>> logout() {
+        return notImplemented();
+    }
+
+    private <T> ResponseEntity<BaseResponse<T>> notImplemented() {
+        return ResponseEntity
+                .status(HttpStatus.NOT_IMPLEMENTED)
+                .body(BaseResponse.fail(501, "아직 구현되지 않은 API입니다."));
+    }
+}
