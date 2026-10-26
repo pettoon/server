@@ -17,7 +17,12 @@ public enum CustomErrorCode {
     // Auth (2xxx)
     INVALID_KAKAO_TOKEN(UNAUTHORIZED, 2001, "유효하지 않은 카카오 Access Token입니다."),
     KAKAO_API_ERROR(BAD_GATEWAY, 2002, "카카오 API 호출 중 오류가 발생했습니다."),
-    KAKAO_REQUIRED_INFO_MISSING(BAD_REQUEST, 2003, "카카오 사용자 필수 정보가 누락되었습니다.");
+    KAKAO_REQUIRED_INFO_MISSING(BAD_REQUEST, 2003, "카카오 사용자 필수 정보가 누락되었습니다."),
+    INVALID_ACCESS_TOKEN(UNAUTHORIZED, 2004, "유효하지 않은 Access Token입니다."),
+    ACCESS_TOKEN_EXPIRED(UNAUTHORIZED, 2005, "Access Token이 만료되었습니다."),
+    INVALID_REFRESH_TOKEN(UNAUTHORIZED, 2006, "유효하지 않은 Refresh Token입니다."),
+    REFRESH_TOKEN_EXPIRED(UNAUTHORIZED, 2007, "Refresh Token이 만료되었습니다."),
+    TOKEN_MISSING(UNAUTHORIZED, 2008, "인증 토큰이 필요합니다.");
 
     private final HttpStatus httpStatus;
     private final int code;

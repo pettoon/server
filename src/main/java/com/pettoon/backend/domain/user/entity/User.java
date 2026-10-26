@@ -50,4 +50,17 @@ public class User extends BaseEntity {
 
     @Column(name = "refresh_token_expires_at")
     private LocalDateTime refreshTokenExpiresAt;
+
+    public void updateRefreshToken(
+            String refreshTokenHash,
+            LocalDateTime refreshTokenExpiresAt
+    ) {
+        this.refreshTokenHash = refreshTokenHash;
+        this.refreshTokenExpiresAt = refreshTokenExpiresAt;
+    }
+
+    public void clearRefreshToken() {
+        this.refreshTokenHash = null;
+        this.refreshTokenExpiresAt = null;
+    }
 }

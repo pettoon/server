@@ -7,16 +7,24 @@ import com.pettoon.backend.domain.user.entity.User;
 import com.pettoon.backend.domain.user.repository.UserRepository;
 import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
-
+import com.pettoon.backend.global.jwt.JwtTokenProvider;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.LocalDateTime;
+import java.util.HexFormat;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -28,8 +36,20 @@ class AuthServiceTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private JwtTokenProvider jwtTokenProvider;
+
     @InjectMocks
     private AuthService authService;
+
+    @BeforeEach
+    void setUp() {
+        ReflectionTestUtils.setField(
+                authService,
+                "refreshTokenExpiration",
+                1209600000L
+        );
+    }
 
     @Test
     void 신규_회원은_registered_false를_반환한다() {
@@ -43,6 +63,7 @@ class AuthServiceTest {
 
         when(kakaoAuthService.getUserInfo(accessToken))
                 .thenReturn(kakaoUser);
+
         when(userRepository.findByKakaoId(kakaoId))
                 .thenReturn(Optional.empty());
 
@@ -57,24 +78,39 @@ class AuthServiceTest {
         assertThat(response.token()).isNull();
 
         verify(userRepository).findByKakaoId(kakaoId);
+        verifyNoInteractions(jwtTokenProvider);
     }
 
     @Test
-    void 기존_회원은_registered_true를_반환한다() {
+    void 기존_회원은_JWT를_발급받는다() throws Exception {
 
         // given
         String accessToken = "test-access-token";
         Long kakaoId = 123456L;
+        Long userId = 1L;
 
         KakaoUserInfoResponse kakaoUser =
-                createKakaoUser(kakaoId, "홍길동", "test@kakao.com");
+                createKakaoUser(
+                        kakaoId,
+                        "홍길동",
+                        "test@kakao.com"
+                );
 
         User user = mock(User.class);
 
         when(kakaoAuthService.getUserInfo(accessToken))
                 .thenReturn(kakaoUser);
+
         when(userRepository.findByKakaoId(kakaoId))
                 .thenReturn(Optional.of(user));
+
+        when(user.getId()).thenReturn(userId);
+
+        when(jwtTokenProvider.createAccessToken(userId))
+                .thenReturn("jwt-access-token");
+
+        when(jwtTokenProvider.createRefreshToken(userId))
+                .thenReturn("jwt-refresh-token");
 
         // when
         KakaoLoginResponse response =
@@ -84,9 +120,33 @@ class AuthServiceTest {
         assertThat(response.registered()).isTrue();
         assertThat(response.nickname()).isEqualTo("홍길동");
         assertThat(response.email()).isEqualTo("test@kakao.com");
-        assertThat(response.token()).isNull();
 
-        verify(userRepository).findByKakaoId(kakaoId);
+        // JWT 발급 검증
+        assertThat(response.token()).isNotNull();
+
+        assertThat(response.token().accessToken())
+                .isEqualTo("jwt-access-token");
+
+        assertThat(response.token().refreshToken())
+                .isEqualTo("jwt-refresh-token");
+
+        verify(jwtTokenProvider).createAccessToken(userId);
+        verify(jwtTokenProvider).createRefreshToken(userId);
+
+        // Refresh Token SHA-256 해시 검증
+        byte[] hash = MessageDigest.getInstance("SHA-256")
+                .digest(
+                        "jwt-refresh-token"
+                                .getBytes(StandardCharsets.UTF_8)
+                );
+
+        String expectedHash =
+                HexFormat.of().formatHex(hash);
+
+        verify(user).updateRefreshToken(
+                eq(expectedHash),
+                any(LocalDateTime.class)
+        );
     }
 
     @Test
@@ -96,14 +156,22 @@ class AuthServiceTest {
         String accessToken = "test-access-token";
 
         KakaoUserInfoResponse kakaoUser =
-                createKakaoUser(null, "홍길동", "test@kakao.com");
+                createKakaoUser(
+                        null,
+                        "홍길동",
+                        "test@kakao.com"
+                );
 
         when(kakaoAuthService.getUserInfo(accessToken))
                 .thenReturn(kakaoUser);
 
         // when & then
         assertRequiredInfoMissing(accessToken);
-        verifyNoInteractions(userRepository);
+
+        verifyNoInteractions(
+                userRepository,
+                jwtTokenProvider
+        );
     }
 
     @Test
@@ -113,14 +181,22 @@ class AuthServiceTest {
         String accessToken = "test-access-token";
 
         KakaoUserInfoResponse kakaoUser =
-                createKakaoUser(123456L, null, "test@kakao.com");
+                createKakaoUser(
+                        123456L,
+                        null,
+                        "test@kakao.com"
+                );
 
         when(kakaoAuthService.getUserInfo(accessToken))
                 .thenReturn(kakaoUser);
 
         // when & then
         assertRequiredInfoMissing(accessToken);
-        verifyNoInteractions(userRepository);
+
+        verifyNoInteractions(
+                userRepository,
+                jwtTokenProvider
+        );
     }
 
     @Test
@@ -134,7 +210,11 @@ class AuthServiceTest {
 
         // when & then
         assertRequiredInfoMissing(accessToken);
-        verifyNoInteractions(userRepository);
+
+        verifyNoInteractions(
+                userRepository,
+                jwtTokenProvider
+        );
     }
 
     @Test
@@ -145,10 +225,15 @@ class AuthServiceTest {
         Long kakaoId = 123456L;
 
         KakaoUserInfoResponse kakaoUser =
-                createKakaoUser(kakaoId, "홍길동", null);
+                createKakaoUser(
+                        kakaoId,
+                        "홍길동",
+                        null
+                );
 
         when(kakaoAuthService.getUserInfo(accessToken))
                 .thenReturn(kakaoUser);
+
         when(userRepository.findByKakaoId(kakaoId))
                 .thenReturn(Optional.empty());
 
@@ -161,6 +246,8 @@ class AuthServiceTest {
         assertThat(response.nickname()).isEqualTo("홍길동");
         assertThat(response.email()).isNull();
         assertThat(response.token()).isNull();
+
+        verifyNoInteractions(jwtTokenProvider);
     }
 
     private KakaoUserInfoResponse createKakaoUser(
@@ -175,20 +262,24 @@ class AuthServiceTest {
         );
     }
 
-    private void assertRequiredInfoMissing(String accessToken) {
+    private void assertRequiredInfoMissing(
+            String accessToken
+    ) {
 
         assertThatThrownBy(() ->
                 authService.loginWithKakao(accessToken)
         )
                 .isInstanceOf(CustomException.class)
                 .satisfies(exception -> {
+
                     CustomException customException =
                             (CustomException) exception;
 
-                    assertThat(customException.getCustomErrorCode())
-                            .isEqualTo(
-                                    CustomErrorCode.KAKAO_REQUIRED_INFO_MISSING
-                            );
+                    assertThat(
+                            customException.getCustomErrorCode()
+                    ).isEqualTo(
+                            CustomErrorCode.KAKAO_REQUIRED_INFO_MISSING
+                    );
                 });
     }
 }
