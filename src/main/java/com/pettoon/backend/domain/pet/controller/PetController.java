@@ -1,0 +1,105 @@
+
+package com.pettoon.backend.domain.pet.controller;
+
+import com.pettoon.backend.domain.pet.dto.PetCreateRequest;
+import com.pettoon.backend.domain.pet.dto.PetCreateResponse;
+import com.pettoon.backend.domain.pet.dto.PetDetailResponse;
+import com.pettoon.backend.domain.pet.dto.PetUpdateRequest;
+import com.pettoon.backend.global.common.BaseResponse;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@Tag(name = "Pet", description = "반려동물 관리 및 팔로우 API")
+@SecurityRequirement(name = "bearerAuth")
+@RestController
+@RequestMapping("/api/pets")
+public class PetController {
+
+    @Operation(
+            summary = "반려동물 등록",
+            description = "로그인한 사용자의 반려동물을 등록합니다."
+    )
+    @ApiResponse(responseCode = "200", description = "반려동물 등록 성공")
+    @PostMapping
+    public ResponseEntity<BaseResponse<PetCreateResponse>> createPet(
+            @RequestBody PetCreateRequest request
+    ) {
+        return notImplemented();
+    }
+
+    @Operation(
+            summary = "반려동물 정보 조회",
+            description = "로그인한 사용자의 반려동물 정보를 조회합니다."
+    )
+    @ApiResponse(responseCode = "200", description = "반려동물 정보 조회 성공")
+    @GetMapping("/me")
+    public ResponseEntity<BaseResponse<PetDetailResponse>> getMyPet() {
+        return notImplemented();
+    }
+
+    @Operation(
+            summary = "반려동물 정보 수정",
+            description = "로그인한 사용자의 반려동물 정보를 수정합니다."
+    )
+    @ApiResponse(responseCode = "200", description = "반려동물 정보 수정 성공")
+    @PatchMapping("/me")
+    public ResponseEntity<BaseResponse<Void>> updateMyPet(
+            @RequestBody PetUpdateRequest request
+    ) {
+        return notImplemented();
+    }
+
+
+    @Operation(
+            summary = "팔로우",
+            description = "지정한 반려동물의 사용자를 팔로우합니다."
+    )
+    @ApiResponse(responseCode = "200", description = "팔로우 성공")
+    @PostMapping("/{petId}/follow")
+    public ResponseEntity<BaseResponse<Void>> followPet(
+
+            @Parameter(
+                    description = "팔로우할 반려동물 ID",
+                    example = "1",
+                    required = true
+            )
+            @PathVariable Long petId
+    ) {
+        return notImplemented();
+    }
+
+
+    @Operation(
+            summary = "언팔로우",
+            description = "지정한 반려동물의 사용자에 대한 팔로우를 취소합니다."
+    )
+    @ApiResponse(responseCode = "200", description = "언팔로우 성공")
+    @DeleteMapping("/{petId}/follow")
+    public ResponseEntity<BaseResponse<Void>> unfollowPet(
+
+            @Parameter(
+                    description = "언팔로우할 반려동물 ID",
+                    example = "1",
+                    required = true
+            )
+            @PathVariable Long petId
+    ) {
+        return notImplemented();
+    }
+
+    // ==================== 미구현 API 공통 처리 ====================
+
+    private <T> ResponseEntity<BaseResponse<T>> notImplemented() {
+        return ResponseEntity
+                .status(HttpStatus.NOT_IMPLEMENTED)
+                .body(BaseResponse.fail(501, "아직 구현되지 않은 API입니다."));
+    }
+}

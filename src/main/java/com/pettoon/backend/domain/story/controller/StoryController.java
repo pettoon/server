@@ -1,0 +1,200 @@
+
+package com.pettoon.backend.domain.story.controller;
+
+import com.pettoon.backend.domain.story.dto.*;
+import com.pettoon.backend.global.common.BaseResponse;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@Tag(name = "Story", description = "스토리 및 댓글 관리 API")
+@SecurityRequirement(name = "bearerAuth")
+@RestController
+@RequestMapping("/api/stories")
+public class StoryController {
+
+    @Operation(
+            summary = "전체 스토리 목록 조회",
+            description = "전체 공개 스토리를 커서 기반으로 조회합니다."
+    )
+    @ApiResponse(responseCode = "200", description = "전체 스토리 목록 조회 성공")
+    @GetMapping
+    public ResponseEntity<BaseResponse<StoryListResponse>> getStories(
+            @Parameter(description = "다음 페이지 조회 커서", example = "12")
+            @RequestParam(required = false) Long cursor,
+
+            @Parameter(description = "조회할 스토리 수", example = "10")
+            @RequestParam(required = false) Integer size
+    ) {
+        return notImplemented();
+    }
+
+    @Operation(
+            summary = "친구 스토리 목록 조회",
+            description = "친구 공개 범위의 스토리를 커서 기반으로 조회합니다."
+    )
+    @ApiResponse(responseCode = "200", description = "친구 스토리 목록 조회 성공")
+    @GetMapping("/friends")
+    public ResponseEntity<BaseResponse<StoryListResponse>> getFriendStories(
+            @Parameter(description = "다음 페이지 조회 커서", example = "12")
+            @RequestParam(required = false) Long cursor,
+
+            @Parameter(description = "조회할 스토리 수", example = "10")
+            @RequestParam(required = false) Integer size
+    ) {
+        return notImplemented();
+    }
+
+    @Operation(
+            summary = "스토리 등록",
+            description = "웹툰과 원본 사진, 내용을 이용하여 스토리를 등록합니다."
+    )
+    @ApiResponse(responseCode = "200", description = "스토리 등록 성공")
+    @PostMapping
+    public ResponseEntity<BaseResponse<StoryCreateResponse>> createStory(
+            @RequestBody StoryCreateRequest request
+    ) {
+        return notImplemented();
+    }
+
+    @Operation(
+            summary = "스토리 수정",
+            description = "본인이 작성한 스토리의 정보를 수정합니다."
+    )
+    @ApiResponse(responseCode = "200", description = "스토리 수정 성공")
+    @PatchMapping("/{storyId}")
+    public ResponseEntity<BaseResponse<StoryUpdateResponse>> updateStory(
+            @Parameter(description = "스토리 ID", example = "25")
+            @PathVariable Long storyId,
+
+            @RequestBody StoryUpdateRequest request
+    ) {
+        return notImplemented();
+    }
+
+    @Operation(
+            summary = "스토리 삭제",
+            description = "본인이 작성한 스토리를 삭제합니다."
+    )
+    @ApiResponse(responseCode = "200", description = "스토리 삭제 성공")
+    @DeleteMapping("/{storyId}")
+    public ResponseEntity<BaseResponse<Void>> deleteStory(
+            @Parameter(description = "스토리 ID", example = "25")
+            @PathVariable Long storyId
+    ) {
+        return notImplemented();
+    }
+
+    @Operation(
+            summary = "스토리 좋아요 등록",
+            description = "특정 스토리에 좋아요를 등록합니다."
+    )
+    @ApiResponse(responseCode = "200", description = "스토리 좋아요 등록 성공")
+    @PostMapping("/{storyId}/likes")
+    public ResponseEntity<BaseResponse<Void>> likeStory(
+            @Parameter(description = "스토리 ID", example = "25")
+            @PathVariable Long storyId
+    ) {
+        return notImplemented();
+    }
+
+    @Operation(
+            summary = "스토리 좋아요 취소",
+            description = "특정 스토리에 등록한 좋아요를 취소합니다."
+    )
+    @ApiResponse(responseCode = "200", description = "스토리 좋아요 취소 성공")
+    @DeleteMapping("/{storyId}/likes")
+    public ResponseEntity<BaseResponse<Void>> unlikeStory(
+            @Parameter(description = "스토리 ID", example = "25")
+            @PathVariable Long storyId
+    ) {
+        return notImplemented();
+    }
+
+    @Operation(
+            summary = "스토리 댓글 목록 조회",
+            description = "특정 스토리의 댓글과 대댓글을 커서 기반으로 조회합니다."
+    )
+    @ApiResponse(responseCode = "200", description = "스토리 댓글 목록 조회 성공")
+    @GetMapping("/{storyId}/comments")
+    public ResponseEntity<BaseResponse<StoryCommentListResponse>> getComments(
+            @Parameter(description = "스토리 ID", example = "25")
+            @PathVariable Long storyId,
+
+            @Parameter(description = "다음 페이지 조회 커서", example = "13")
+            @RequestParam(required = false) Long cursor,
+
+            @Parameter(description = "조회할 댓글 수", example = "10")
+            @RequestParam(required = false) Integer size
+    ) {
+        return notImplemented();
+    }
+
+    @Operation(
+            summary = "스토리 댓글 등록",
+            description = "특정 스토리에 일반 댓글 또는 대댓글을 등록합니다."
+    )
+    @ApiResponse(responseCode = "200", description = "스토리 댓글 등록 성공")
+    @PostMapping("/{storyId}/comments")
+    public ResponseEntity<BaseResponse<StoryCommentCreateResponse>> createComment(
+            @Parameter(description = "스토리 ID", example = "25")
+            @PathVariable Long storyId,
+
+            @RequestBody StoryCommentCreateRequest request
+    ) {
+        return notImplemented();
+    }
+
+    /*
+    댓글 수정/삭제는 보류
+
+    @Operation(
+            summary = "스토리 댓글 수정",
+            description = "본인이 작성한 댓글의 내용을 수정합니다."
+    )
+    @ApiResponse(responseCode = "200", description = "스토리 댓글 수정 성공")
+    @PatchMapping("/{storyId}/comments/{commentId}")
+    public ResponseEntity<BaseResponse<StoryCommentUpdateResponse>> updateComment(
+            @Parameter(description = "스토리 ID", example = "25")
+            @PathVariable Long storyId,
+
+            @Parameter(description = "댓글 ID", example = "13")
+            @PathVariable Long commentId,
+
+            @RequestBody StoryCommentUpdateRequest request
+    ) {
+        return notImplemented();
+    }
+
+    @Operation(
+            summary = "스토리 댓글 삭제",
+            description = "본인이 작성한 댓글을 삭제합니다."
+    )
+    @ApiResponse(responseCode = "200", description = "스토리 댓글 삭제 성공")
+    @DeleteMapping("/{storyId}/comments/{commentId}")
+    public ResponseEntity<BaseResponse<Void>> deleteComment(
+            @Parameter(description = "스토리 ID", example = "25")
+            @PathVariable Long storyId,
+
+            @Parameter(description = "댓글 ID", example = "13")
+            @PathVariable Long commentId
+    ) {
+        return notImplemented();
+    }
+
+*/
+    // ==================== 미구현 API 공통 처리 ====================
+
+    private <T> ResponseEntity<BaseResponse<T>> notImplemented() {
+        return ResponseEntity
+                .status(HttpStatus.NOT_IMPLEMENTED)
+                .body(BaseResponse.fail(501, "아직 구현되지 않은 API입니다."));
+    }
+}
