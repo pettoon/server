@@ -25,6 +25,16 @@ spring:
     hibernate:
       ddl-auto: create-drop
 
+# 이미지 저장소 (docs/S3_이미지_업로드_가이드.md)
+#  - type: local → 로컬 폴더에 저장 (S3 없이 개발), s3 → S3 버킷에 저장
+pettoon:
+  storage:
+    type: local
+    local-dir: ./build/storage
+    bucket: pettoon-dev-images
+    region: ap-southeast-2
+    presign-ttl-minutes: 60
+
 # JWT
 jwt:
   secret: ${JWT_SECRET}

@@ -1,0 +1,39 @@
+package com.pettoon.backend.global.storage;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.pettoon.backend.global.exception.CustomException;
+import java.nio.file.Path;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class LocalStorageServiceTest {
+
+    @TempDir
+    Path tempDir;
+
+    private LocalStorageService service() {
+        return new LocalStorageService(new StorageProperties("local", tempDir.toString(), "b", "r", 60));
+    }
+
+    @Test
+    void 저장_읽기_삭제() {
+        LocalStorageService service = service();
+        String key = "dev/webtoon-result/1/2/cut-1.png";
+
+        service.put(key, new byte[] {1, 2, 3}, "image/png");
+
+        assertThat(service.get(key)).containsExactly(1, 2, 3);
+        assertThat(service.presignGet(key)).startsWith("file:");
+
+        service.delete(key);
+        assertThatThrownBy(() -> service.get(key)).isInstanceOf(CustomException.class);
+    }
+
+    @Test
+    void 상위_경로_접근은_거부() {
+        assertThatThrownBy(() -> service().put("../escape.png", new byte[] {1}, "image/png"))
+                .isInstanceOf(CustomException.class);
+    }
+}
