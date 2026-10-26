@@ -11,6 +11,8 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Entity
@@ -49,4 +51,29 @@ public class WebtoonGeneration extends BaseEntity {
 
     @Column(name = "error_message", columnDefinition = "TEXT")
     private String errorMessage;
+
+    // CREATE(처음 생성), REGENERATE(재생성), REVISION(컷 수정)
+    @Column(name = "kind", nullable = false, length = 20)
+    private String kind = "CREATE";
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "parent_id")
+    private WebtoonGeneration parent;
+
+    // 수정한 컷 번호(1~3). REVISION 일 때만 사용
+    @Column(name = "target_cut")
+    private Integer targetCut;
+
+    // 만들기를 시작한 날(한국 시간). 저장(D-4) 때 웹툰의 기록 날짜로 씀
+    @Column(name = "record_date")
+    private LocalDate recordDate;
+
+    // AI API를 실제로 호출한 시각. NULL이 아닌 건만 하루·월 한도에 포함
+    @Column(name = "ai_requested_at")
+    private LocalDateTime aiRequestedAt;
+
+    // 서버가 3컷 결과를 프레임 기준으로 자른 이미지 3개
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "result_cut_image_urls")
+    private List<String> resultCutImageUrls;
 }

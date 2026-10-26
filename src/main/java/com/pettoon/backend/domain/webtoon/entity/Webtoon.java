@@ -1,7 +1,6 @@
 
 package com.pettoon.backend.domain.webtoon.entity;
 
-import com.pettoon.backend.domain.album.entity.Album;
 import com.pettoon.backend.domain.user.entity.User;
 import com.pettoon.backend.global.common.BaseEntity;
 import jakarta.persistence.*;
@@ -12,10 +11,17 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "webtoons")
+@Table(
+        name = "webtoons",
+        uniqueConstraints = @UniqueConstraint(
+                name = "uk_webtoons_user_record_date",
+                columnNames = {"user_id", "record_date"}
+        )
+)
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Webtoon extends BaseEntity {
@@ -32,10 +38,6 @@ public class Webtoon extends BaseEntity {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "album_id")
-    private Album album;
-
     @Column(name = "image_url", nullable = false, columnDefinition = "TEXT")
     private String imageUrl;
 
@@ -46,8 +48,8 @@ public class Webtoon extends BaseEntity {
     private String content;
 
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "hashtags")
-    private List<String> hashtags;
+    @Column(name = "hashtags", nullable = false)
+    private List<String> hashtags = new ArrayList<>();
 
     @Column(name = "record_date", nullable = false)
     private LocalDate recordDate;
