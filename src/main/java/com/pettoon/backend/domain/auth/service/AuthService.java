@@ -4,6 +4,7 @@ package com.pettoon.backend.domain.auth.service;
 import com.pettoon.backend.domain.auth.dto.KakaoLoginResponse;
 import com.pettoon.backend.domain.auth.dto.KakaoUserInfoResponse;
 import com.pettoon.backend.domain.auth.dto.TokenResponse;
+import com.pettoon.backend.domain.auth.dto.SignupRequest;
 import com.pettoon.backend.domain.user.entity.User;
 import com.pettoon.backend.domain.user.repository.UserRepository;
 import com.pettoon.backend.global.exception.CustomErrorCode;
@@ -90,6 +91,68 @@ public class AuthService {
                         : null,
                 tokenResponse
         );
+    }
+
+    @Transactional
+    public TokenResponse signup(SignupRequest request) {
+
+        // 1. 필수 약관 동의 검증
+        if (!Boolean.TRUE.equals(request.ageAgreed())
+                || !Boolean.TRUE.equals(request.termsAgreed())
+                || !Boolean.TRUE.equals(request.privacyAgreed())) {
+
+            throw new CustomException(CustomErrorCode.REQUIRED_AGREEMENT_MISSING);
+        }
+
+        // 2. 카카오 Access Token으로 사용자 정보 조회
+        KakaoUserInfoResponse kakaoUser =
+                kakaoAuthService.getUserInfo(request.accessToken());
+
+        // 3. 카카오 필수 사용자 정보 검증
+        validateKakaoUserInfo(kakaoUser);
+
+        // 4. 중복 가입 확인
+        if (userRepository.findByKakaoId(kakaoUser.id()).isPresent()) {
+            throw new CustomException(CustomErrorCode.ALREADY_REGISTERED_USER);
+        }
+
+        // 5. 이메일 조회 (카카오 동의 여부에 따라 null 가능)
+        String email = kakaoUser.kakaoAccount() != null
+                ? kakaoUser.kakaoAccount().email()
+                : null;
+
+        // 6. 신규 회원 생성
+        User user = User.create(
+                kakaoUser.id(),
+                kakaoUser.properties().nickname(),
+                email
+        );
+
+        // 7. DB 저장
+        userRepository.save(user);
+
+        // 8. JWT 발급
+        String accessToken =
+                jwtTokenProvider.createAccessToken(user.getId());
+
+        String refreshToken =
+                jwtTokenProvider.createRefreshToken(user.getId());
+
+        // 9. Refresh Token 해시 및 만료 시간 저장
+        String refreshTokenHash = hashToken(refreshToken);
+
+        LocalDateTime refreshTokenExpiresAt =
+                LocalDateTime.now().plusNanos(
+                        refreshTokenExpiration * 1_000_000
+                );
+
+        user.updateRefreshToken(
+                refreshTokenHash,
+                refreshTokenExpiresAt
+        );
+
+        // 10. 발급된 토큰 반환
+        return new TokenResponse(accessToken, refreshToken);
     }
 
     private String hashToken(String token) {
