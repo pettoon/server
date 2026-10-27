@@ -346,7 +346,7 @@ private User user;
 | 원본 사진 최대 3장 | `ck_stories_source_max3` | 요청 검증 |
 | 공개 범위 값 | `ck_stories_visibility` | 열거값 검증 |
 | 태그 값 검증·중복 방지 | `ck_webtoons_hashtags_array` (배열인지만 검사) | 공통코드 `WEBTOON_TAG`의 사용 중인 코드와 비교, 중복 제거 |
-| 스토리가 있는 만화 삭제 | `fk_stories_webtoon` (삭제 규칙 없음) | 스토리가 있는 만화는 삭제할 수 없음. 같은 날 만화 교체(`replaceExisting`) 때 스토리를 어떻게 할지 정해야 함 (006 헤더) |
+| 스토리가 있는 만화 삭제 | `fk_stories_webtoon` (삭제 규칙 없음) | 같은 날 만화 교체(`replaceExisting`)에서는 스토리를 함께 삭제하기로 결정(2026-10-27). DB가 지워 주지 않으므로 서비스가 `story_comment_likes` → `story_comments`(답글 먼저) → `story_likes` → `stories` → `webtoons` 순서로 한 트랜잭션에서 지움 |
 | 부모 댓글 삭제 시 답글 삭제 | `ON DELETE CASCADE` (`fk_story_comments_parent`) | 댓글 삭제 시 답글도 함께 삭제됨을 가정하고 조회 |
 | 공통코드의 그룹 존재 | `fk_common_codes_group` | 코드 등록 시 그룹이 있는지 확인. 엔티티는 연관관계 없이 `groupCode` 문자열만 가짐 |
 | 그룹·코드 형식 | `ck_common_code_groups_format`, `ck_common_codes_format` | 등록 시 영문 대문자로 시작하고 대문자·숫자·밑줄만 허용 |
