@@ -216,6 +216,19 @@ public class AuthService {
         );
     }
 
+    @Transactional
+    public void logout(Long userId) {
+
+        // 1. 로그인한 사용자 조회
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new CustomException(
+                        CustomErrorCode.INVALID_ACCESS_TOKEN
+                ));
+
+        // 2. Refresh Token 정보 삭제
+        user.clearRefreshToken();
+    }
+
     private String hashToken(String token) {
         try {
             MessageDigest digest =

@@ -19,6 +19,7 @@ import lombok.RequiredArgsConstructor;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 @Tag(name = "Auth", description = "인증 및 회원가입 API")
@@ -74,18 +75,16 @@ public class AuthController {
 
     @Operation(
             summary = "로그아웃",
-            description = "현재 사용자의 로그아웃을 처리합니다.",
-            security = @SecurityRequirement(name = "bearerAuth")
+            description = "인증된 사용자의 Refresh Token 정보를 삭제하여 로그아웃합니다."
     )
     @ApiResponse(responseCode = "200", description = "로그아웃 성공")
     @PostMapping("/logout")
-    public ResponseEntity<BaseResponse<Void>> logout() {
-        return notImplemented();
+    public ResponseEntity<BaseResponse<Void>> logout(
+            @AuthenticationPrincipal Long userId
+    ) {
+        authService.logout(userId);
+
+        return ResponseEntity.ok(BaseResponse.success(null));
     }
 
-    private <T> ResponseEntity<BaseResponse<T>> notImplemented() {
-        return ResponseEntity
-                .status(HttpStatus.NOT_IMPLEMENTED)
-                .body(BaseResponse.fail(501, "아직 구현되지 않은 API입니다."));
-    }
 }
