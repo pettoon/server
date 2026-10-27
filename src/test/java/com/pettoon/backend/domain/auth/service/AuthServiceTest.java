@@ -1,10 +1,7 @@
 
 package com.pettoon.backend.domain.auth.service;
 
-import com.pettoon.backend.domain.auth.dto.KakaoLoginResponse;
-import com.pettoon.backend.domain.auth.dto.KakaoUserInfoResponse;
-import com.pettoon.backend.domain.auth.dto.SignupRequest;
-import com.pettoon.backend.domain.auth.dto.TokenResponse;
+import com.pettoon.backend.domain.auth.dto.*;
 import com.pettoon.backend.domain.user.entity.User;
 import com.pettoon.backend.domain.user.repository.UserRepository;
 import com.pettoon.backend.global.exception.CustomErrorCode;
@@ -438,6 +435,285 @@ class AuthServiceTest {
 
         verifyNoInteractions(userRepository, jwtTokenProvider);
     }
+
+    @Test
+    void 유효한_Refresh_Token으로_새로운_JWT를_발급받는다() throws Exception {
+
+        // given
+        String oldRefreshToken = "old-refresh-token";
+        String newAccessToken = "new-access-token";
+        String newRefreshToken = "new-refresh-token";
+        Long userId = 1L;
+
+        TokenReissueRequest request =
+                new TokenReissueRequest(oldRefreshToken);
+
+        User user = User.create(
+                123456L,
+                "홍길동",
+                "test@kakao.com"
+        );
+
+        ReflectionTestUtils.setField(user, "id", userId);
+
+        String oldRefreshTokenHash = HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256").digest(
+                        oldRefreshToken.getBytes(StandardCharsets.UTF_8)
+                )
+        );
+
+        user.updateRefreshToken(
+                oldRefreshTokenHash,
+                LocalDateTime.now().plusDays(14)
+        );
+
+        when(jwtTokenProvider.getUserId(oldRefreshToken))
+                .thenReturn(userId);
+
+        when(userRepository.findById(userId))
+                .thenReturn(Optional.of(user));
+
+        when(jwtTokenProvider.createAccessToken(userId))
+                .thenReturn(newAccessToken);
+
+        when(jwtTokenProvider.createRefreshToken(userId))
+                .thenReturn(newRefreshToken);
+
+        // when
+        TokenResponse response = authService.reissue(request);
+
+        // then
+        assertThat(response.accessToken())
+                .isEqualTo(newAccessToken);
+
+        assertThat(response.refreshToken())
+                .isEqualTo(newRefreshToken);
+
+        verify(jwtTokenProvider)
+                .validateRefreshToken(oldRefreshToken);
+
+        verify(jwtTokenProvider)
+                .getUserId(oldRefreshToken);
+
+        String newRefreshTokenHash = HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256").digest(
+                        newRefreshToken.getBytes(StandardCharsets.UTF_8)
+                )
+        );
+
+        assertThat(user.getRefreshTokenHash())
+                .isEqualTo(newRefreshTokenHash);
+
+        assertThat(user.getRefreshTokenHash())
+                .isNotEqualTo(oldRefreshTokenHash);
+
+        assertThat(user.getRefreshTokenExpiresAt())
+                .isAfter(LocalDateTime.now());
+    }
+
+    @Test
+    void 만료된_Refresh_Token으로_재발급하면_예외가_발생한다() {
+
+        // given
+        String refreshToken = "expired-refresh-token";
+
+        TokenReissueRequest request =
+                new TokenReissueRequest(refreshToken);
+
+        doThrow(new CustomException(
+                CustomErrorCode.REFRESH_TOKEN_EXPIRED
+        )).when(jwtTokenProvider)
+                .validateRefreshToken(refreshToken);
+
+        // when & then
+        assertThatThrownBy(() -> authService.reissue(request))
+                .isInstanceOf(CustomException.class)
+                .satisfies(exception -> {
+
+                    CustomException customException =
+                            (CustomException) exception;
+
+                    assertThat(customException.getCustomErrorCode())
+                            .isEqualTo(
+                                    CustomErrorCode.REFRESH_TOKEN_EXPIRED
+                            );
+                });
+
+        verify(jwtTokenProvider)
+                .validateRefreshToken(refreshToken);
+
+        verify(jwtTokenProvider, never())
+                .getUserId(any());
+
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void DB에_저장된_Refresh_Token과_일치하지_않으면_재발급에_실패한다() {
+
+        // given
+        String refreshToken = "invalid-refresh-token";
+        Long userId = 1L;
+
+        TokenReissueRequest request =
+                new TokenReissueRequest(refreshToken);
+
+        User user = User.create(
+                123456L,
+                "홍길동",
+                "test@kakao.com"
+        );
+
+        ReflectionTestUtils.setField(user, "id", userId);
+
+        user.updateRefreshToken(
+                "different-token-hash",
+                LocalDateTime.now().plusDays(14)
+        );
+
+        when(jwtTokenProvider.getUserId(refreshToken))
+                .thenReturn(userId);
+
+        when(userRepository.findById(userId))
+                .thenReturn(Optional.of(user));
+
+        // when & then
+        assertThatThrownBy(() -> authService.reissue(request))
+                .isInstanceOf(CustomException.class)
+                .satisfies(exception -> {
+
+                    CustomException customException =
+                            (CustomException) exception;
+
+                    assertThat(customException.getCustomErrorCode())
+                            .isEqualTo(
+                                    CustomErrorCode.INVALID_REFRESH_TOKEN
+                            );
+                });
+
+        verify(jwtTokenProvider)
+                .validateRefreshToken(refreshToken);
+
+        verify(jwtTokenProvider, never())
+                .createAccessToken(any());
+
+        verify(jwtTokenProvider, never())
+                .createRefreshToken(any());
+    }
+
+    @Test
+    void 존재하지_않는_사용자의_Refresh_Token은_재발급할_수_없다() {
+
+        // given
+        String refreshToken = "refresh-token";
+        Long userId = 999L;
+
+        TokenReissueRequest request =
+                new TokenReissueRequest(refreshToken);
+
+        when(jwtTokenProvider.getUserId(refreshToken))
+                .thenReturn(userId);
+
+        when(userRepository.findById(userId))
+                .thenReturn(Optional.empty());
+
+        // when & then
+        assertThatThrownBy(() -> authService.reissue(request))
+                .isInstanceOf(CustomException.class)
+                .satisfies(exception -> {
+
+                    CustomException customException =
+                            (CustomException) exception;
+
+                    assertThat(customException.getCustomErrorCode())
+                            .isEqualTo(
+                                    CustomErrorCode.INVALID_REFRESH_TOKEN
+                            );
+                });
+
+        verify(userRepository).findById(userId);
+
+        verify(jwtTokenProvider, never())
+                .createAccessToken(any());
+
+        verify(jwtTokenProvider, never())
+                .createRefreshToken(any());
+    }
+
+    @Test
+    void 재발급_후_이전_Refresh_Token을_재사용하면_실패한다() throws Exception {
+
+        // given
+        String oldRefreshToken = "old-refresh-token";
+        String newRefreshToken = "new-refresh-token";
+        Long userId = 1L;
+
+        TokenReissueRequest request =
+                new TokenReissueRequest(oldRefreshToken);
+
+        User user = User.create(
+                123456L,
+                "홍길동",
+                "test@kakao.com"
+        );
+
+        ReflectionTestUtils.setField(user, "id", userId);
+
+        String oldRefreshTokenHash = HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256").digest(
+                        oldRefreshToken.getBytes(StandardCharsets.UTF_8)
+                )
+        );
+
+        user.updateRefreshToken(
+                oldRefreshTokenHash,
+                LocalDateTime.now().plusDays(14)
+        );
+
+        when(jwtTokenProvider.getUserId(oldRefreshToken))
+                .thenReturn(userId);
+
+        when(userRepository.findById(userId))
+                .thenReturn(Optional.of(user));
+
+        when(jwtTokenProvider.createAccessToken(userId))
+                .thenReturn("new-access-token");
+
+        when(jwtTokenProvider.createRefreshToken(userId))
+                .thenReturn(newRefreshToken);
+
+        // when: 첫 번째 재발급 성공
+        TokenResponse response = authService.reissue(request);
+
+        // then: 새로운 Refresh Token으로 교체되었는지 확인
+        assertThat(response.refreshToken())
+                .isEqualTo(newRefreshToken);
+
+        assertThat(user.getRefreshTokenHash())
+                .isNotEqualTo(oldRefreshTokenHash);
+
+        // when & then: 이전 Refresh Token으로 다시 재발급 시도
+        assertThatThrownBy(() -> authService.reissue(request))
+                .isInstanceOf(CustomException.class)
+                .satisfies(exception -> {
+
+                    CustomException customException =
+                            (CustomException) exception;
+
+                    assertThat(customException.getCustomErrorCode())
+                            .isEqualTo(
+                                    CustomErrorCode.INVALID_REFRESH_TOKEN
+                            );
+                });
+
+        // 첫 번째 요청에서만 JWT 발급
+        verify(jwtTokenProvider, times(1))
+                .createAccessToken(userId);
+
+        verify(jwtTokenProvider, times(1))
+                .createRefreshToken(userId);
+    }
+
 
     private KakaoUserInfoResponse createKakaoUser(
             Long id,
