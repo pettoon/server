@@ -714,6 +714,88 @@ class AuthServiceTest {
                 .createRefreshToken(userId);
     }
 
+    @Test
+    void 로그아웃하면_Refresh_Token_정보가_삭제된다() {
+
+        // given
+        Long userId = 1L;
+
+        User user = User.create(
+                123456L,
+                "홍길동",
+                "test@kakao.com"
+        );
+
+        user.updateRefreshToken(
+                "stored-refresh-token-hash",
+                LocalDateTime.now().plusDays(14)
+        );
+
+        when(userRepository.findById(userId))
+                .thenReturn(Optional.of(user));
+
+        // when
+        authService.logout(userId);
+
+        // then
+        assertThat(user.getRefreshTokenHash()).isNull();
+        assertThat(user.getRefreshTokenExpiresAt()).isNull();
+
+        verify(userRepository).findById(userId);
+        verifyNoInteractions(jwtTokenProvider);
+    }
+
+    @Test
+    void 존재하지_않는_사용자는_로그아웃할_수_없다() {
+
+        // given
+        Long userId = 999L;
+
+        when(userRepository.findById(userId))
+                .thenReturn(Optional.empty());
+
+        // when & then
+        assertThatThrownBy(() -> authService.logout(userId))
+                .isInstanceOf(CustomException.class)
+                .satisfies(exception -> {
+
+                    CustomException customException =
+                            (CustomException) exception;
+
+                    assertThat(customException.getCustomErrorCode())
+                            .isEqualTo(
+                                    CustomErrorCode.INVALID_ACCESS_TOKEN
+                            );
+                });
+
+        verify(userRepository).findById(userId);
+        verifyNoInteractions(jwtTokenProvider);
+    }
+
+    @Test
+    void 이미_로그아웃한_사용자도_정상적으로_처리된다() {
+
+        // given
+        Long userId = 1L;
+
+        User user = User.create(
+                123456L,
+                "홍길동",
+                "test@kakao.com"
+        );
+
+        when(userRepository.findById(userId))
+                .thenReturn(Optional.of(user));
+
+        // when
+        authService.logout(userId);
+
+        // then
+        assertThat(user.getRefreshTokenHash()).isNull();
+        assertThat(user.getRefreshTokenExpiresAt()).isNull();
+
+        verify(userRepository).findById(userId);
+    }
 
     private KakaoUserInfoResponse createKakaoUser(
             Long id,
