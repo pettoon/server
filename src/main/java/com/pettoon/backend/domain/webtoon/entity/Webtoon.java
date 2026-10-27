@@ -56,4 +56,8 @@ public class Webtoon extends BaseEntity {
 
     @Column(name = "is_favorite", nullable = false)
     private boolean isFavorite = false;
+
+    public void updateContent(String content) {
+        this.content = content;
+    }
 }

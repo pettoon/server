@@ -4,9 +4,12 @@ import com.pettoon.backend.global.common.BaseResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.util.List;
 
@@ -54,6 +57,24 @@ public class GlobalExceptionHandler {
                 errors.stream().map(FieldErrorDetail::field).toList());
 
         return buildResponseEntity(CustomErrorCode.INVALID_INPUT, errors);
+    }
+
+    // 쿼리 파라미터 누락·형식 오류, 읽을 수 없는 요청 본문은 400으로 응답한다
+    @ExceptionHandler({
+            MissingServletRequestParameterException.class,
+            MethodArgumentTypeMismatchException.class,
+            HttpMessageNotReadableException.class
+    })
+    public ResponseEntity<BaseResponse<Void>> handleBadRequest(
+            Exception e,
+            HttpServletRequest request
+    ) {
+        log.warn("BadRequest - url: {}, method: {}, exceptionType: {}",
+                request.getRequestURI(),
+                request.getMethod(),
+                e.getClass().getSimpleName());
+
+        return buildResponseEntity(CustomErrorCode.INVALID_INPUT);
     }
 
     // 기타 Exception

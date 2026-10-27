@@ -25,7 +25,10 @@ public enum CustomErrorCode {
     REFRESH_TOKEN_EXPIRED(UNAUTHORIZED, 2007, "Refresh Token이 만료되었습니다."),
     TOKEN_MISSING(UNAUTHORIZED, 2008, "인증 토큰이 필요합니다."),
     REQUIRED_AGREEMENT_MISSING(BAD_REQUEST, 2009, "필수 약관에 모두 동의해야 합니다."),
-    ALREADY_REGISTERED_USER(CONFLICT, 2010, "이미 가입된 사용자입니다.");
+    ALREADY_REGISTERED_USER(CONFLICT, 2010, "이미 가입된 사용자입니다."),
+
+    // Webtoon (4xxx)
+    WEBTOON_NOT_FOUND(NOT_FOUND, 4001, "만화를 찾을 수 없습니다.");
 
     private final HttpStatus httpStatus;
     private final int code;
