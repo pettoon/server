@@ -86,6 +86,17 @@ class FileServiceTest {
     }
 
     @Test
+    void 만화_원본은_서버가_읽을_수_있는_jpeg_png만_받는다() {
+        assertThatThrownBy(() -> fileService.createUploadUrl(1L, FilePurpose.WEBTOON_SOURCE, "image/webp", 100L))
+                .isInstanceOfSatisfying(CustomException.class, e -> {
+                    assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.FILE_TYPE_NOT_ALLOWED);
+                    assertThat(e.getMessage()).contains("image/jpeg", "image/png").doesNotContain("webp");
+                });
+
+        verifyNoInteractions(storageService);
+    }
+
+    @Test
     void 최대_크기까지는_허용하고_넘으면_400이다() {
         when(storageService.presignPut(anyString(), anyString(), eq(MAX_BYTES), eq(Duration.ofMinutes(5))))
                 .thenReturn("https://upload.example/put");

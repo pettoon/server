@@ -24,17 +24,28 @@ public class GenerationQuotaService {
     public GenerationQuotaResponse getQuota(Long userId) {
         LocalDate today = LocalDate.now(clock);
         LocalDateTime tomorrowStart = today.plusDays(1).atStartOfDay();
-        LocalDateTime monthStart = today.withDayOfMonth(1).atStartOfDay();
-        LocalDateTime nextMonthStart = monthStart.plusMonths(1);
+        LocalDateTime nextMonthStart = today.withDayOfMonth(1).atStartOfDay().plusMonths(1);
 
         return new GenerationQuotaResponse(
-                window(userId, today.atStartOfDay(), tomorrowStart, properties.dailyLimit()),
-                window(userId, monthStart, nextMonthStart, properties.monthlyLimit()));
+                window(usedToday(userId), tomorrowStart, properties.dailyLimit()),
+                window(usedThisMonth(userId), nextMonthStart, properties.monthlyLimit()));
     }
 
-    private QuotaWindowResponse window(Long userId, LocalDateTime from, LocalDateTime resetAt, int limit) {
-        long used = generationRepository
-                .countByUser_IdAndAiRequestedAtGreaterThanEqualAndAiRequestedAtLessThan(userId, from, resetAt);
+    /** 오늘(한국 시간) 이미지 생성 API를 호출한 건수 */
+    public long usedToday(Long userId) {
+        LocalDate today = LocalDate.now(clock);
+        return generationRepository.countByUser_IdAndAiRequestedAtGreaterThanEqualAndAiRequestedAtLessThan(
+                userId, today.atStartOfDay(), today.plusDays(1).atStartOfDay());
+    }
+
+    /** 이번 달(한국 시간) 이미지 생성 API를 호출한 건수 */
+    public long usedThisMonth(Long userId) {
+        LocalDateTime monthStart = LocalDate.now(clock).withDayOfMonth(1).atStartOfDay();
+        return generationRepository.countByUser_IdAndAiRequestedAtGreaterThanEqualAndAiRequestedAtLessThan(
+                userId, monthStart, monthStart.plusMonths(1));
+    }
+
+    private QuotaWindowResponse window(long used, LocalDateTime resetAt, int limit) {
         return new QuotaWindowResponse(
                 limit,
                 used,

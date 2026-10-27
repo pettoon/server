@@ -28,7 +28,13 @@ public class JdbcTestData {
                         + "user_id BIGINT NOT NULL, pet_id BIGINT NOT NULL, style VARCHAR(30) NOT NULL, "
                         + "source_image_urls JSON NOT NULL, status VARCHAR(20) NOT NULL, kind VARCHAR(20) NOT NULL, "
                         + "created_at TIMESTAMP NOT NULL, updated_at TIMESTAMP NOT NULL)");
-        jdbcTemplate.execute("ALTER TABLE webtoon_generations ADD COLUMN IF NOT EXISTS ai_requested_at TIMESTAMP");
+        // 엔티티를 조회하려면 엔티티의 모든 컬럼이 있어야 한다
+        for (String column : new String[] {
+                "ai_requested_at TIMESTAMP", "created_by BIGINT", "updated_by BIGINT", "prompt VARCHAR(100)",
+                "result_image_url CLOB", "error_message CLOB", "parent_id BIGINT", "target_cut INT",
+                "record_date DATE", "result_cut_image_urls JSON"}) {
+            jdbcTemplate.execute("ALTER TABLE webtoon_generations ADD COLUMN IF NOT EXISTS " + column);
+        }
     }
 
     /** 생성 건 하나를 넣는다. aiRequestedAt이 null이면 AI를 호출하기 전에 끝난 건이다. */

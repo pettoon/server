@@ -1,0 +1,179 @@
+package com.pettoon.backend.global.image;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.pettoon.backend.global.exception.CustomErrorCode;
+import com.pettoon.backend.global.exception.CustomException;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.List;
+import javax.imageio.ImageIO;
+import org.junit.jupiter.api.Test;
+
+class ImageProcessorTest {
+
+    private static final Color PANEL = new Color(60, 120, 200);
+
+    private final ImageProcessor processor = new ImageProcessor();
+
+    @Test
+    void 사진은_가운데를_정사각형으로_잘라_맞춘다() throws IOException {
+        // 가로로 긴 사진: 왼쪽 빨강, 가운데 초록, 오른쪽 파랑. 가운데 정사각형(초록)만 남아야 한다
+        BufferedImage wide = new BufferedImage(300, 100, BufferedImage.TYPE_INT_RGB);
+        fill(wide, 0, 0, 100, 100, Color.RED);
+        fill(wide, 100, 0, 100, 100, Color.GREEN);
+        fill(wide, 200, 0, 100, 100, Color.BLUE);
+
+        BufferedImage square = processor.toSquare(encode(wide, "png"), 64);
+
+        assertThat(square.getWidth()).isEqualTo(64);
+        assertThat(square.getHeight()).isEqualTo(64);
+        assertThat(square.getRGB(2, 2) & 0xFFFFFF).isEqualTo(Color.GREEN.getRGB() & 0xFFFFFF);
+        assertThat(square.getRGB(61, 61) & 0xFFFFFF).isEqualTo(Color.GREEN.getRGB() & 0xFFFFFF);
+    }
+
+    @Test
+    void 투명한_부분은_흰색이_된다() throws IOException {
+        BufferedImage transparent = new BufferedImage(40, 40, BufferedImage.TYPE_INT_ARGB);
+
+        BufferedImage square = processor.toSquare(encode(transparent, "png"), 16);
+
+        assertThat(square.getRGB(8, 8) & 0xFFFFFF).isEqualTo(0xFFFFFF);
+    }
+
+    @Test
+    void 읽을_수_없는_파일은_INVALID_IMAGE이다() {
+        assertThatThrownBy(() -> processor.toSquare(new byte[] {1, 2, 3, 4}, 64))
+                .isInstanceOfSatisfying(CustomException.class, e ->
+                        assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.INVALID_IMAGE));
+        assertThatThrownBy(() -> processor.toSquare(new byte[0], 64))
+                .isInstanceOf(CustomException.class);
+    }
+
+    @Test
+    void 너무_큰_사진은_읽기_전에_거부한다() throws IOException {
+        // 8000 x 8000 = 6400만 화소 (1비트 PNG라 파일은 작다)
+        BufferedImage huge = new BufferedImage(8000, 8000, BufferedImage.TYPE_BYTE_BINARY);
+
+        assertThatThrownBy(() -> processor.toSquare(encode(huge, "png"), 64))
+                .isInstanceOfSatisfying(CustomException.class, e ->
+                        assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.INVALID_IMAGE));
+    }
+
+    @Test
+    void 세로로_합치면_폭은_그대로이고_높이는_장수배이다() throws IOException {
+        BufferedImage red = solid(32, 32, new Color(220, 20, 20));
+        BufferedImage green = solid(32, 32, new Color(20, 220, 20));
+        BufferedImage blue = solid(32, 32, new Color(20, 20, 220));
+
+        byte[] jpeg = processor.mergeVertical(List.of(red, green, blue));
+
+        BufferedImage merged = ImageIO.read(new ByteArrayInputStream(jpeg));
+        assertThat(merged.getWidth()).isEqualTo(32);
+        assertThat(merged.getHeight()).isEqualTo(96);
+        assertThat(new Color(merged.getRGB(16, 16)).getRed()).isGreaterThan(180);
+        assertThat(new Color(merged.getRGB(16, 48)).getGreen()).isGreaterThan(180);
+        assertThat(new Color(merged.getRGB(16, 80)).getBlue()).isGreaterThan(180);
+    }
+
+    @Test
+    void 흰_띠_2개가_있으면_띠_사이를_컷으로_자른다() throws IOException {
+        // 높이 300: 컷 0~94, 띠 95~104, 컷 105~194, 띠 195~204, 컷 205~299
+        BufferedImage image = threePanels(120, 300, new int[][] {{95, 104}, {195, 204}});
+
+        ImageProcessor.Panels panels = processor.splitPanels(encode(image, "png"));
+
+        assertThat(panels.byBands()).isTrue();
+        assertThat(heights(panels)).containsExactly(95, 90, 95);
+        // 잘린 컷에는 흰 띠가 섞이지 않는다
+        for (byte[] cut : panels.cuts()) {
+            BufferedImage decoded = ImageIO.read(new ByteArrayInputStream(cut));
+            assertThat(decoded.getRGB(60, 0) & 0xFFFFFF).isEqualTo(PANEL.getRGB() & 0xFFFFFF);
+            assertThat(decoded.getRGB(60, decoded.getHeight() - 1) & 0xFFFFFF).isEqualTo(PANEL.getRGB() & 0xFFFFFF);
+        }
+    }
+
+    @Test
+    void 띠가_없으면_높이를_3등분한다() throws IOException {
+        BufferedImage image = threePanels(120, 300, new int[][] {});
+
+        ImageProcessor.Panels panels = processor.splitPanels(encode(image, "png"));
+
+        assertThat(panels.byBands()).isFalse();
+        assertThat(heights(panels)).containsExactly(100, 100, 100);
+    }
+
+    @Test
+    void 띠가_2개가_아니면_3등분한다() throws IOException {
+        BufferedImage oneBand = threePanels(120, 300, new int[][] {{145, 154}});
+        BufferedImage threeBands = threePanels(120, 300, new int[][] {{95, 104}, {145, 154}, {195, 204}});
+
+        assertThat(processor.splitPanels(encode(oneBand, "png")).byBands()).isFalse();
+        assertThat(processor.splitPanels(encode(threeBands, "png")).byBands()).isFalse();
+    }
+
+    @Test
+    void 위아래_가장자리의_흰색은_띠로_보지_않는다() throws IOException {
+        // 맨 위 0~9, 맨 아래 290~299가 흰색이고 중간 띠는 하나뿐
+        BufferedImage image = threePanels(120, 300, new int[][] {{0, 9}, {145, 154}, {290, 299}});
+
+        assertThat(processor.splitPanels(encode(image, "png")).byBands()).isFalse();
+    }
+
+    @Test
+    void 컷이_너무_작게_나오면_3등분한다() throws IOException {
+        // 띠 사이 간격이 5행뿐인 이상한 결과
+        BufferedImage image = threePanels(120, 300, new int[][] {{100, 150}, {156, 200}});
+
+        assertThat(processor.splitPanels(encode(image, "png")).byBands()).isFalse();
+    }
+
+    @Test
+    void 읽을_수_없는_결과_이미지는_예외이다() {
+        assertThatThrownBy(() -> processor.splitPanels(new byte[] {9, 9, 9}))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private static List<Integer> heights(ImageProcessor.Panels panels) throws IOException {
+        return panels.cuts().stream().map(cut -> {
+            try {
+                return ImageIO.read(new ByteArrayInputStream(cut)).getHeight();
+            } catch (IOException e) {
+                throw new IllegalStateException(e);
+            }
+        }).toList();
+    }
+
+    /** 전체를 컷 색으로 채우고, 주어진 행 구간[시작, 끝]만 흰색으로 칠한다. */
+    private static BufferedImage threePanels(int width, int height, int[][] whiteRows) {
+        BufferedImage image = solid(width, height, PANEL);
+        for (int[] rows : whiteRows) {
+            fill(image, 0, rows[0], width, rows[1] - rows[0] + 1, Color.WHITE);
+        }
+        return image;
+    }
+
+    private static BufferedImage solid(int width, int height, Color color) {
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        fill(image, 0, 0, width, height, color);
+        return image;
+    }
+
+    private static void fill(BufferedImage image, int x, int y, int width, int height, Color color) {
+        Graphics2D g = image.createGraphics();
+        g.setColor(color);
+        g.fillRect(x, y, width, height);
+        g.dispose();
+    }
+
+    private static byte[] encode(BufferedImage image, String format) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(image, format, out);
+        return out.toByteArray();
+    }
+}

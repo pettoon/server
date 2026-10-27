@@ -7,6 +7,9 @@ public interface StorageService {
     /** key 위치에 파일을 저장한다. 같은 key가 있으면 덮어쓴다. */
     void put(String key, byte[] content, String contentType);
 
+    /** key의 파일이 있는지 확인한다. */
+    boolean exists(String key);
+
     /** key의 파일 내용을 읽는다. */
     byte[] get(String key);
 

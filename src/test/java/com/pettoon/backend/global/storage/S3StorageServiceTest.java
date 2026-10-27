@@ -19,6 +19,10 @@ import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
@@ -69,6 +73,28 @@ class S3StorageServiceTest {
         S3StorageService failing = new S3StorageService(mock(S3Client.class), presigner, PROPERTIES);
 
         assertThatThrownBy(() -> failing.presignPut("dev/a.jpg", "image/jpeg", 10, Duration.ofMinutes(5)))
+                .isInstanceOfSatisfying(CustomException.class, e ->
+                        assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.STORAGE_ERROR));
+    }
+
+    @Test
+    void 파일_존재_확인은_없음과_오류를_구분한다() {
+        S3Client client = mock(S3Client.class);
+        S3StorageService service = new S3StorageService(client, mock(S3Presigner.class), PROPERTIES);
+
+        when(client.headObject(any(HeadObjectRequest.class))).thenReturn(HeadObjectResponse.builder().build());
+        assertThat(service.exists("dev/a.jpg")).isTrue();
+
+        when(client.headObject(any(HeadObjectRequest.class))).thenThrow(NoSuchKeyException.builder().build());
+        assertThat(service.exists("dev/a.jpg")).isFalse();
+
+        when(client.headObject(any(HeadObjectRequest.class)))
+                .thenThrow(S3Exception.builder().statusCode(404).message("not found").build());
+        assertThat(service.exists("dev/a.jpg")).isFalse();
+
+        when(client.headObject(any(HeadObjectRequest.class)))
+                .thenThrow(S3Exception.builder().statusCode(403).message("denied").build());
+        assertThatThrownBy(() -> service.exists("dev/a.jpg"))
                 .isInstanceOfSatisfying(CustomException.class, e ->
                         assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.STORAGE_ERROR));
     }

@@ -1,0 +1,240 @@
+package com.pettoon.backend.global.image;
+
+import com.pettoon.backend.global.exception.CustomErrorCode;
+import com.pettoon.backend.global.exception.CustomException;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import javax.imageio.IIOImage;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReadParam;
+import javax.imageio.ImageReader;
+import javax.imageio.ImageWriteParam;
+import javax.imageio.ImageWriter;
+import javax.imageio.stream.ImageInputStream;
+import javax.imageio.stream.MemoryCacheImageOutputStream;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+
+/**
+ * 만화 생성에 쓰는 이미지 처리: 사진 정사각형 맞추기, 세로로 합치기, AI 결과를 3컷으로 자르기.
+ * 큰 사진을 한꺼번에 메모리에 올리지 않도록 읽을 때 축소한다. (개발서버 메모리 2GiB)
+ */
+@Slf4j
+@Component
+public class ImageProcessor {
+
+    /** 이보다 큰 사진은 거부한다. (가로×세로) */
+    static final long MAX_PIXELS = 50_000_000L;
+
+    private static final float JPEG_QUALITY = 0.88f;
+
+    /** 컷 사이 흰 띠로 보는 조건: 한 줄의 색 평균이 이 값보다 밝고 */
+    private static final double BAND_MIN_MEAN = 240;
+
+    /** 색 편차가 이 값보다 작음 */
+    private static final double BAND_MAX_STDDEV = 12;
+
+    /** 위·아래 가장자리 10%는 띠를 찾지 않는다. */
+    private static final double BAND_EDGE_MARGIN = 0.10;
+
+    /** 자른 컷이 전체 높이의 이 비율보다 작으면 잘못 찾은 것으로 본다. */
+    private static final double MIN_PANEL_RATIO = 0.10;
+
+    /** 컷 3장 (PNG) 과 자른 방식 */
+    public record Panels(List<byte[]> cuts, boolean byBands) {
+    }
+
+    /** 사진을 읽어 가운데를 정사각형으로 자르고 size×size로 맞춘다. 읽을 수 없는 파일은 INVALID_IMAGE. */
+    public BufferedImage toSquare(byte[] source, int size) {
+        try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(source))) {
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(input);
+            if (!readers.hasNext()) {
+                throw new CustomException(CustomErrorCode.INVALID_IMAGE);
+            }
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(input);
+                int width = reader.getWidth(0);
+                int height = reader.getHeight(0);
+                if (width <= 0 || height <= 0 || (long) width * height > MAX_PIXELS) {
+                    throw new CustomException(CustomErrorCode.INVALID_IMAGE);
+                }
+                ImageReadParam param = reader.getDefaultReadParam();
+                int step = Math.max(1, Math.min(width, height) / (size * 2));
+                param.setSourceSubsampling(step, step, 0, 0);
+                return scale(reader.read(0, param), size);
+            } finally {
+                reader.dispose();
+            }
+        } catch (CustomException e) {
+            throw e;
+        } catch (IOException | RuntimeException e) {
+            log.warn("사진을 읽지 못했습니다: {}", e.toString());
+            throw new CustomException(CustomErrorCode.INVALID_IMAGE);
+        }
+    }
+
+    /** 가운데를 정사각형으로 잘라 size×size로 줄이거나 늘린다. 투명한 부분은 흰색으로 채운다. */
+    public BufferedImage scale(BufferedImage source, int size) {
+        int side = Math.min(source.getWidth(), source.getHeight());
+        int x = (source.getWidth() - side) / 2;
+        int y = (source.getHeight() - side) / 2;
+
+        BufferedImage result = new BufferedImage(size, size, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = result.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, size, size);
+            g.drawImage(source, 0, 0, size, size, x, y, x + side, y + side, null);
+        } finally {
+            g.dispose();
+        }
+        return result;
+    }
+
+    /** 같은 크기의 정사각형 이미지들을 위에서 아래로 붙여 JPEG로 만든다. */
+    public byte[] mergeVertical(List<BufferedImage> squares) {
+        int size = squares.get(0).getWidth();
+        BufferedImage canvas = new BufferedImage(size, size * squares.size(), BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = canvas.createGraphics();
+        try {
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, canvas.getWidth(), canvas.getHeight());
+            for (int i = 0; i < squares.size(); i++) {
+                g.drawImage(squares.get(i), 0, size * i, null);
+            }
+        } finally {
+            g.dispose();
+        }
+        return toJpeg(canvas);
+    }
+
+    /**
+     * AI가 만든 세로 3컷 이미지를 컷 3장으로 자른다. 컷 사이 흰 가로 띠 2개를 찾으면 그 사이를 자르고,
+     * 아니면 높이를 3등분한다. (표본이 적어 항상 띠가 2개라고 확정할 수 없다)
+     */
+    public Panels splitPanels(byte[] png) {
+        BufferedImage image;
+        try {
+            image = ImageIO.read(new ByteArrayInputStream(png));
+        } catch (IOException e) {
+            throw new IllegalArgumentException("결과 이미지를 읽을 수 없습니다.", e);
+        }
+        if (image == null) {
+            throw new IllegalArgumentException("결과 이미지를 읽을 수 없습니다.");
+        }
+
+        int height = image.getHeight();
+        List<int[]> bands = findBands(image);
+        int[][] ranges = null;
+        if (bands.size() == 2) {
+            ranges = new int[][] {
+                    {0, bands.get(0)[0]},
+                    {bands.get(0)[1] + 1, bands.get(1)[0]},
+                    {bands.get(1)[1] + 1, height}};
+            for (int[] range : ranges) {
+                if (range[1] - range[0] < height * MIN_PANEL_RATIO) {
+                    ranges = null;
+                    break;
+                }
+            }
+        }
+        boolean byBands = ranges != null;
+        if (!byBands) {
+            int third = height / 3;
+            ranges = new int[][] {{0, third}, {third, third * 2}, {third * 2, height}};
+        }
+
+        List<byte[]> cuts = new ArrayList<>();
+        for (int[] range : ranges) {
+            cuts.add(toPng(image.getSubimage(0, range[0], image.getWidth(), range[1] - range[0])));
+        }
+        log.info("결과 이미지를 {} 방식으로 3컷으로 잘랐습니다. height={} bands={}",
+                byBands ? "띠 기준" : "3등분", height, bands.size());
+        return new Panels(cuts, byBands);
+    }
+
+    /** 흰 띠 구간 목록 [시작 행, 끝 행]. 위·아래 가장자리는 제외한다. */
+    private List<int[]> findBands(BufferedImage image) {
+        int width = image.getWidth();
+        int height = image.getHeight();
+        int[] row = new int[width];
+        List<int[]> runs = new ArrayList<>();
+        int start = -1;
+        for (int y = 0; y < height; y++) {
+            image.getRGB(0, y, width, 1, row, 0, width);
+            if (isWhiteRow(row)) {
+                if (start < 0) {
+                    start = y;
+                }
+            } else if (start >= 0) {
+                runs.add(new int[] {start, y - 1});
+                start = -1;
+            }
+        }
+        if (start >= 0) {
+            runs.add(new int[] {start, height - 1});
+        }
+        return runs.stream()
+                .filter(run -> run[0] > height * BAND_EDGE_MARGIN && run[1] < height * (1 - BAND_EDGE_MARGIN))
+                .toList();
+    }
+
+    private boolean isWhiteRow(int[] row) {
+        double[] sum = new double[3];
+        double[] sumSquares = new double[3];
+        for (int pixel : row) {
+            for (int channel = 0; channel < 3; channel++) {
+                int value = (pixel >> (16 - 8 * channel)) & 0xFF;
+                sum[channel] += value;
+                sumSquares[channel] += (double) value * value;
+            }
+        }
+        double minMean = Double.MAX_VALUE;
+        double maxStddev = 0;
+        for (int channel = 0; channel < 3; channel++) {
+            double mean = sum[channel] / row.length;
+            double variance = Math.max(0, sumSquares[channel] / row.length - mean * mean);
+            minMean = Math.min(minMean, mean);
+            maxStddev = Math.max(maxStddev, Math.sqrt(variance));
+        }
+        return minMean > BAND_MIN_MEAN && maxStddev < BAND_MAX_STDDEV;
+    }
+
+    private byte[] toJpeg(BufferedImage image) {
+        ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
+        try (ByteArrayOutputStream out = new ByteArrayOutputStream();
+             MemoryCacheImageOutputStream stream = new MemoryCacheImageOutputStream(out)) {
+            ImageWriteParam param = writer.getDefaultWriteParam();
+            param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+            param.setCompressionQuality(JPEG_QUALITY);
+            writer.setOutput(stream);
+            writer.write(null, new IIOImage(image, null, null), param);
+            stream.flush();
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new IllegalStateException("JPEG 변환에 실패했습니다.", e);
+        } finally {
+            writer.dispose();
+        }
+    }
+
+    private byte[] toPng(BufferedImage image) {
+        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            ImageIO.write(image, "png", out);
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new IllegalStateException("PNG 변환에 실패했습니다.", e);
+        }
+    }
+}

@@ -54,6 +54,29 @@ class WebtoonGenerationRepositoryTest {
     }
 
     @Test
+    void 서비스_전체_호출_건수는_모든_사용자를_합친다() {
+        assertThat(repository.countByAiRequestedAtGreaterThanEqualAndAiRequestedAtLessThan(FROM, TO)).isEqualTo(3);
+    }
+
+    @Test
+    void 사용자_행을_잠그고_가져온다() {
+        assertThat(repository.findUserForUpdate(userId)).isPresent();
+        assertThat(repository.findUserForUpdate(999_999L)).isEmpty();
+    }
+
+    @Test
+    void 오래_PROCESSING으로_남은_건만_찾는다() {
+        jdbcTemplate.update("UPDATE webtoon_generations SET status = 'PROCESSING', created_at = ? "
+                + "WHERE id = (SELECT MIN(id) FROM webtoon_generations)", FROM.minusMinutes(30));
+        jdbcTemplate.update("UPDATE webtoon_generations SET status = 'PROCESSING', created_at = ? "
+                + "WHERE id = (SELECT MAX(id) FROM webtoon_generations)", FROM.minusMinutes(1));
+
+        assertThat(repository.findByStatusAndCreatedAtBefore("PROCESSING", FROM.minusMinutes(10)))
+                .hasSize(1);
+        assertThat(repository.findByStatusAndCreatedAtBefore("PROCESSING", FROM)).hasSize(2);
+    }
+
+    @Test
     void 더_넓은_기간이면_경계_밖의_건도_센다() {
         assertThat(repository.countByUser_IdAndAiRequestedAtGreaterThanEqualAndAiRequestedAtLessThan(
                 userId, FROM.minusDays(1), TO.plusDays(1))).isEqualTo(4);

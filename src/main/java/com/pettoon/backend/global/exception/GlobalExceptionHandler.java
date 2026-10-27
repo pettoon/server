@@ -19,7 +19,7 @@ public class GlobalExceptionHandler {
 
     // Custom Exception
     @ExceptionHandler(CustomException.class)
-    public ResponseEntity<BaseResponse<Void>> handleCustomException(
+    public ResponseEntity<BaseResponse<Object>> handleCustomException(
             CustomException e,
             HttpServletRequest request
     ) {
@@ -31,9 +31,10 @@ public class GlobalExceptionHandler {
                 errorCode.getHttpStatus(),
                 errorCode.getCode());
 
-        return ResponseEntity
-                .status(errorCode.getHttpStatus())
-                .body(BaseResponse.fail(errorCode.getCode(), e.getMessage()));
+        BaseResponse<Object> body = e.getData() != null
+                ? BaseResponse.fail(errorCode, e.getData())
+                : BaseResponse.fail(errorCode.getCode(), e.getMessage());
+        return ResponseEntity.status(errorCode.getHttpStatus()).body(body);
     }
 
     // @Valid Exception

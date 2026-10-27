@@ -43,6 +43,15 @@ pettoon:
   generation:
     daily-limit: 2
     monthly-limit: 20
+    monthly-budget-won: 10000     # 서비스 전체 월 예산. 호출 건수 x 단가가 넘으면 새 생성을 막음
+    cost-per-call-won: 25
+    rate-limit-per-minute: 10
+  # OpenAI (docs/이미지_생성_파이프라인.md). 키는 환경변수 OPENAI_API_KEY로만 받습니다. 파일에 적지 마세요.
+  openai:
+    api-key: ${OPENAI_API_KEY:}
+    image-model: gpt-image-2.5-flare
+    classify-model: gpt-6-luna
+    timeout-seconds: 120
 
 # JWT
 jwt:

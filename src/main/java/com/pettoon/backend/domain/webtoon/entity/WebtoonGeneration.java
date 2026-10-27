@@ -76,4 +76,47 @@ public class WebtoonGeneration extends BaseEntity {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "result_cut_image_urls")
     private List<String> resultCutImageUrls;
+
+    public static final String PROCESSING = "PROCESSING";
+    public static final String SUCCEEDED = "SUCCEEDED";
+    public static final String FAILED = "FAILED";
+    public static final String CANCELED = "CANCELED";
+
+    /** 처음 생성(CREATE) 건. 이미지 생성 API를 호출하기 직전에 만들며 ai_requested_at이 한도에 포함된다. */
+    public static WebtoonGeneration create(User user, Pet pet, String prompt, String style,
+                                           List<String> sourceImageKeys, LocalDate recordDate,
+                                           LocalDateTime aiRequestedAt) {
+        WebtoonGeneration generation = new WebtoonGeneration();
+        generation.user = user;
+        generation.pet = pet;
+        generation.prompt = prompt;
+        generation.style = style;
+        generation.sourceImageUrls = sourceImageKeys;
+        generation.status = PROCESSING;
+        generation.kind = "CREATE";
+        generation.recordDate = recordDate;
+        generation.aiRequestedAt = aiRequestedAt;
+        return generation;
+    }
+
+    public boolean isProcessing() {
+        return PROCESSING.equals(status);
+    }
+
+    public void markSucceeded(String resultImageKey, List<String> cutImageKeys) {
+        this.status = SUCCEEDED;
+        this.resultImageUrl = resultImageKey;
+        this.resultCutImageUrls = cutImageKeys;
+        this.errorMessage = null;
+    }
+
+    public void markFailed(String errorMessage) {
+        this.status = FAILED;
+        this.errorMessage = errorMessage;
+    }
+
+    /** 이미지 생성 API를 호출하지 못하고 끝난 건은 한도에서 뺀다. */
+    public void clearAiRequest() {
+        this.aiRequestedAt = null;
+    }
 }

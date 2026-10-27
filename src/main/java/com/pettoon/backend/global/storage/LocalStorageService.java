@@ -31,6 +31,11 @@ public class LocalStorageService implements StorageService {
     }
 
     @Override
+    public boolean exists(String key) {
+        return Files.isRegularFile(resolve(key));
+    }
+
+    @Override
     public byte[] get(String key) {
         try {
             return Files.readAllBytes(resolve(key));

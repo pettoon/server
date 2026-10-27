@@ -32,6 +32,15 @@ public enum CustomErrorCode {
 
     // Webtoon (4xxx)
     WEBTOON_NOT_FOUND(NOT_FOUND, 4001, "만화를 찾을 수 없습니다."),
+    NOT_ANIMAL_PHOTO(UNPROCESSABLE_ENTITY, 4002, "동물 사진이 아닌 사진이 있어요."),
+    DAILY_LIMIT_EXCEEDED(TOO_MANY_REQUESTS, 4003, "오늘 만들 수 있는 횟수를 모두 썼어요."),
+    MONTHLY_LIMIT_EXCEEDED(TOO_MANY_REQUESTS, 4004, "이번 달 만들 수 있는 횟수를 모두 썼어요."),
+    RATE_LIMITED(TOO_MANY_REQUESTS, 4005, "요청이 너무 많아요. 잠시 후 다시 시도해주세요."),
+    SERVICE_BUDGET_EXCEEDED(SERVICE_UNAVAILABLE, 4006, "이번 달 만화 생성 가능량을 모두 사용했어요."),
+    PET_REQUIRED(NOT_FOUND, 4007, "반려동물을 먼저 등록해주세요."),
+    INVALID_IMAGE(BAD_REQUEST, 4008, "읽을 수 없는 사진이에요. 다른 사진으로 시도해주세요."),
+    GENERATION_BUSY(SERVICE_UNAVAILABLE, 4009, "지금 만화를 만드는 요청이 많아요. 잠시 후 다시 시도해주세요."),
+    AI_SERVICE_ERROR(BAD_GATEWAY, 4010, "사진을 확인하지 못했어요. 잠시 후 다시 시도해주세요."),
 
     // Album (5xxx)
     ALBUM_NOT_FOUND(NOT_FOUND, 5001, "앨범을 찾을 수 없습니다.");

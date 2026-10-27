@@ -23,7 +23,9 @@ class LocalStorageServiceTest {
         LocalStorageService service = service();
         String key = "dev/webtoon-result/1/2/cut-1.png";
 
+        assertThat(service.exists(key)).isFalse();
         service.put(key, new byte[] {1, 2, 3}, "image/png");
+        assertThat(service.exists(key)).isTrue();
 
         assertThat(service.get(key)).containsExactly(1, 2, 3);
         assertThat(service.presignGet(key)).startsWith("file:");

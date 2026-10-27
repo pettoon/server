@@ -1,0 +1,310 @@
+package com.pettoon.backend.domain.webtoon.service;
+
+import com.pettoon.backend.domain.file.dto.FilePurpose;
+import com.pettoon.backend.domain.file.service.FileService;
+import com.pettoon.backend.domain.pet.entity.Pet;
+import com.pettoon.backend.domain.pet.repository.PetRepository;
+import com.pettoon.backend.domain.user.entity.User;
+import com.pettoon.backend.domain.webtoon.dto.GenerationCreateRequest;
+import com.pettoon.backend.domain.webtoon.dto.GenerationCreateResponse;
+import com.pettoon.backend.domain.webtoon.entity.WebtoonGeneration;
+import com.pettoon.backend.domain.webtoon.repository.WebtoonGenerationRepository;
+import com.pettoon.backend.global.ai.AiCallException;
+import com.pettoon.backend.global.ai.AnimalClassifier;
+import com.pettoon.backend.global.ai.PhotoCategory;
+import com.pettoon.backend.global.exception.CustomErrorCode;
+import com.pettoon.backend.global.exception.CustomException;
+import com.pettoon.backend.global.image.ImageProcessor;
+import com.pettoon.backend.global.storage.StorageService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+
+import java.awt.image.BufferedImage;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.RejectedExecutionException;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class GenerationServiceTest {
+
+    private static final Long USER_ID = 1L;
+    private static final List<String> KEYS = List.of(
+            "dev/webtoon-source/1/a.jpg", "dev/webtoon-source/1/b.jpg", "dev/webtoon-source/1/c.jpg");
+    private static final byte[] GENERATE_JPEG = {1, 1, 1};
+    private static final byte[] CLASSIFY_JPEG = {2, 2, 2};
+
+    @Mock private FileService fileService;
+    @Mock private StorageService storageService;
+    @Mock private PetRepository petRepository;
+    @Mock private WebtoonGenerationRepository generationRepository;
+    @Mock private GenerationQuotaService quotaService;
+    @Mock private GenerationGuard guard;
+    @Mock private ImageProcessor imageProcessor;
+    @Mock private AnimalClassifier animalClassifier;
+    @Mock private GenerationJobRunner jobRunner;
+    @Mock private PlatformTransactionManager transactionManager;
+
+    private Pet pet;
+    private User user;
+    private GenerationService service;
+
+    @BeforeEach
+    void setUp() {
+        pet = mock(Pet.class);
+        user = mock(User.class);
+        lenient().when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+
+        // 2026-10-28 14:30 KST
+        Clock clock = Clock.fixed(Instant.parse("2026-10-28T05:30:00Z"), ZoneId.of("Asia/Seoul"));
+        service = new GenerationService(fileService, storageService, petRepository, generationRepository,
+                quotaService, new GenerationQuotaProperties(2, 20, 10000, 25, 10), guard, imageProcessor,
+                animalClassifier, jobRunner, clock, transactionManager);
+    }
+
+    private GenerationCreateRequest request(String style, String prompt, List<String> keys) {
+        return new GenerationCreateRequest(prompt, style, keys);
+    }
+
+    /** 요청이 사진 준비와 판별 단계까지 갈 수 있게 필요한 가짜 동작을 만든다. */
+    private void stubUntilClassify(List<PhotoCategory> categories) {
+        when(petRepository.findByUser_Id(USER_ID)).thenReturn(java.util.Optional.of(pet));
+        when(storageService.exists(any())).thenReturn(true);
+        when(storageService.get(any())).thenReturn(new byte[] {9});
+        BufferedImage square = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
+        when(imageProcessor.toSquare(any(), org.mockito.ArgumentMatchers.eq(768))).thenReturn(square);
+        when(imageProcessor.scale(any(), org.mockito.ArgumentMatchers.eq(512))).thenReturn(square);
+        when(imageProcessor.mergeVertical(any())).thenReturn(GENERATE_JPEG, CLASSIFY_JPEG);
+        when(animalClassifier.classify(CLASSIFY_JPEG)).thenReturn(categories);
+    }
+
+    private void stubReserve(long usedThisMonth, long usedToday) {
+        when(generationRepository.findUserForUpdate(USER_ID)).thenReturn(java.util.Optional.of(user));
+        when(quotaService.usedThisMonth(USER_ID)).thenReturn(usedThisMonth);
+        when(quotaService.usedToday(USER_ID)).thenReturn(usedToday);
+    }
+
+    private static final List<PhotoCategory> ALL_ANIMALS = List.of(
+            PhotoCategory.ANIMAL_PHOTO, PhotoCategory.ANIMAL_PHOTO, PhotoCategory.ANIMAL_PHOTO);
+
+    @Test
+    void 정상_요청은_생성_건을_저장하고_작업을_예약한_뒤_남은_횟수를_돌려준다() {
+        stubUntilClassify(ALL_ANIMALS);
+        stubReserve(5, 0);
+        when(generationRepository.save(any(WebtoonGeneration.class))).thenAnswer(invocation -> {
+            WebtoonGeneration saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", 77L);
+            return saved;
+        });
+
+        GenerationCreateResponse response = service.create(USER_ID, request("LINE_ART", " 산책 가요 ", KEYS));
+
+        assertThat(response.generationId()).isEqualTo(77L);
+        assertThat(response.status()).isEqualTo("PROCESSING");
+        assertThat(response.remainingToday()).isEqualTo(1);        // 하루 2회 중 이번 요청까지 1회 사용
+        assertThat(response.remainingThisMonth()).isEqualTo(14);   // 월 20회 중 6회 사용
+
+        ArgumentCaptor<WebtoonGeneration> saved = ArgumentCaptor.forClass(WebtoonGeneration.class);
+        verify(generationRepository).save(saved.capture());
+        WebtoonGeneration generation = saved.getValue();
+        assertThat(generation.getStatus()).isEqualTo("PROCESSING");
+        assertThat(generation.getKind()).isEqualTo("CREATE");
+        assertThat(generation.getStyle()).isEqualTo("LINE_ART");
+        assertThat(generation.getPrompt()).isEqualTo("산책 가요");
+        assertThat(generation.getSourceImageUrls()).isEqualTo(KEYS);
+        assertThat(generation.getRecordDate()).isEqualTo(LocalDate.of(2026, 10, 28));
+        assertThat(generation.getAiRequestedAt()).isEqualTo(LocalDateTime.of(2026, 10, 28, 14, 30));
+
+        ArgumentCaptor<GenerationJobRunner.Job> job = ArgumentCaptor.forClass(GenerationJobRunner.Job.class);
+        verify(jobRunner).submit(job.capture());
+        assertThat(job.getValue().generationId()).isEqualTo(77L);
+        assertThat(job.getValue().userId()).isEqualTo(USER_ID);
+        assertThat(job.getValue().mergedJpeg()).isEqualTo(GENERATE_JPEG);
+        assertThat(job.getValue().prompt()).contains("line art", "산책 가요");
+
+        verify(guard).checkRate(USER_ID);
+        verify(guard).checkBudget();
+        for (String key : KEYS) {
+            verify(fileService).requireOwnedKey(USER_ID, FilePurpose.WEBTOON_SOURCE, key);
+        }
+    }
+
+    @Test
+    void 상황_설명이_비어_있으면_null로_저장하고_모르는_그림체도_막지_않는다() {
+        stubUntilClassify(ALL_ANIMALS);
+        stubReserve(0, 0);
+        when(generationRepository.save(any(WebtoonGeneration.class))).thenAnswer(invocation -> {
+            WebtoonGeneration saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", 5L);
+            return saved;
+        });
+
+        service.create(USER_ID, request("NEW_STYLE", "  ", KEYS));
+
+        ArgumentCaptor<WebtoonGeneration> saved = ArgumentCaptor.forClass(WebtoonGeneration.class);
+        verify(generationRepository).save(saved.capture());
+        assertThat(saved.getValue().getPrompt()).isNull();
+        assertThat(saved.getValue().getStyle()).isEqualTo("NEW_STYLE");
+
+        ArgumentCaptor<GenerationJobRunner.Job> job = ArgumentCaptor.forClass(GenerationJobRunner.Job.class);
+        verify(jobRunner).submit(job.capture());
+        assertThat(job.getValue().prompt()).contains("Flat color").doesNotContain("NEW_STYLE", "Story");
+    }
+
+    @Test
+    void 동물_사진이_아닌_컷이_있으면_422와_컷_번호를_돌려주고_아무것도_저장하지_않는다() {
+        stubUntilClassify(List.of(PhotoCategory.ANIMAL_PHOTO, PhotoCategory.NONE, PhotoCategory.TOY_OR_DRAWING));
+
+        assertThatThrownBy(() -> service.create(USER_ID, request("LINE_ART", null, KEYS)))
+                .isInstanceOfSatisfying(CustomException.class, e -> {
+                    assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.NOT_ANIMAL_PHOTO);
+                    assertThat(e.getData()).isEqualTo(Map.of("invalidCuts", List.of(2, 3)));
+                });
+
+        verify(generationRepository, never()).save(any());
+        verifyNoInteractions(jobRunner);
+        verifyNoInteractions(quotaService);
+    }
+
+    @Test
+    void 월_한도를_넘었으면_429이고_하루_한도보다_먼저_확인한다() {
+        stubUntilClassify(ALL_ANIMALS);
+        when(generationRepository.findUserForUpdate(USER_ID)).thenReturn(java.util.Optional.of(user));
+        when(quotaService.usedThisMonth(USER_ID)).thenReturn(20L);
+
+        assertThatThrownBy(() -> service.create(USER_ID, request("LINE_ART", null, KEYS)))
+                .isInstanceOfSatisfying(CustomException.class, e ->
+                        assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.MONTHLY_LIMIT_EXCEEDED));
+
+        verify(generationRepository, never()).save(any());
+        verifyNoInteractions(jobRunner);
+    }
+
+    @Test
+    void 하루_한도를_넘었으면_429이다() {
+        stubUntilClassify(ALL_ANIMALS);
+        stubReserve(3, 2);
+
+        assertThatThrownBy(() -> service.create(USER_ID, request("LINE_ART", null, KEYS)))
+                .isInstanceOfSatisfying(CustomException.class, e ->
+                        assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.DAILY_LIMIT_EXCEEDED));
+
+        verify(generationRepository, never()).save(any());
+        verifyNoInteractions(jobRunner);
+    }
+
+    @Test
+    void 반려동물이_없으면_404이고_호출_제한도_세지_않는다() {
+        when(petRepository.findByUser_Id(USER_ID)).thenReturn(java.util.Optional.empty());
+
+        assertThatThrownBy(() -> service.create(USER_ID, request("LINE_ART", null, KEYS)))
+                .isInstanceOfSatisfying(CustomException.class, e ->
+                        assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.PET_REQUIRED));
+
+        verifyNoInteractions(guard);
+    }
+
+    @Test
+    void 같은_사진을_두_번_보내면_400이다() {
+        List<String> duplicated = List.of(KEYS.get(0), KEYS.get(0), KEYS.get(2));
+
+        assertThatThrownBy(() -> service.create(USER_ID, request("LINE_ART", null, duplicated)))
+                .isInstanceOfSatisfying(CustomException.class, e ->
+                        assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.INVALID_INPUT));
+
+        verifyNoInteractions(petRepository);
+    }
+
+    @Test
+    void 내_사진이_아닌_키는_그대로_400으로_막는다() {
+        lenient().doThrow(new CustomException(CustomErrorCode.INVALID_FILE_KEY))
+                .when(fileService).requireOwnedKey(USER_ID, FilePurpose.WEBTOON_SOURCE, KEYS.get(1));
+
+        assertThatThrownBy(() -> service.create(USER_ID, request("LINE_ART", null, KEYS)))
+                .isInstanceOfSatisfying(CustomException.class, e ->
+                        assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.INVALID_FILE_KEY));
+
+        verifyNoInteractions(guard);
+    }
+
+    @Test
+    void 업로드되지_않은_사진이_있으면_400이고_판별을_부르지_않는다() {
+        when(petRepository.findByUser_Id(USER_ID)).thenReturn(java.util.Optional.of(pet));
+        when(storageService.exists(KEYS.get(0))).thenReturn(true);
+        when(storageService.exists(KEYS.get(1))).thenReturn(false);
+
+        assertThatThrownBy(() -> service.create(USER_ID, request("LINE_ART", null, KEYS)))
+                .isInstanceOfSatisfying(CustomException.class, e ->
+                        assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.INVALID_FILE_KEY));
+
+        verifyNoInteractions(animalClassifier);
+    }
+
+    @Test
+    void 호출_제한에_걸리면_사진을_읽지_않고_그대로_돌려준다() {
+        when(petRepository.findByUser_Id(USER_ID)).thenReturn(java.util.Optional.of(pet));
+        doThrow(new CustomException(CustomErrorCode.RATE_LIMITED)).when(guard).checkRate(USER_ID);   // 같은 인자라 엄격 스텁 문제 없음
+
+        assertThatThrownBy(() -> service.create(USER_ID, request("LINE_ART", null, KEYS)))
+                .isInstanceOfSatisfying(CustomException.class, e ->
+                        assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.RATE_LIMITED));
+
+        verifyNoInteractions(storageService);
+        verifyNoInteractions(animalClassifier);
+    }
+
+    @Test
+    void 판별_호출이_실패하면_502이고_생성_건을_만들지_않는다() {
+        stubUntilClassify(ALL_ANIMALS);
+        when(animalClassifier.classify(CLASSIFY_JPEG)).thenThrow(new AiCallException("boom", 500, false));
+
+        assertThatThrownBy(() -> service.create(USER_ID, request("LINE_ART", null, KEYS)))
+                .isInstanceOfSatisfying(CustomException.class, e ->
+                        assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.AI_SERVICE_ERROR));
+
+        verify(generationRepository, never()).save(any());
+    }
+
+    @Test
+    void 처리_대기열이_가득_차면_503이고_한도에서_뺀다() {
+        stubUntilClassify(ALL_ANIMALS);
+        stubReserve(0, 0);
+        WebtoonGeneration[] holder = new WebtoonGeneration[1];
+        when(generationRepository.save(any(WebtoonGeneration.class))).thenAnswer(invocation -> {
+            holder[0] = invocation.getArgument(0);
+            ReflectionTestUtils.setField(holder[0], "id", 9L);
+            return holder[0];
+        });
+        when(generationRepository.findById(9L)).thenAnswer(invocation -> java.util.Optional.of(holder[0]));
+        doThrow(new RejectedExecutionException("full")).when(jobRunner).submit(any());
+
+        assertThatThrownBy(() -> service.create(USER_ID, request("LINE_ART", null, KEYS)))
+                .isInstanceOfSatisfying(CustomException.class, e ->
+                        assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.GENERATION_BUSY));
+
+        assertThat(holder[0].getAiRequestedAt()).as("AI를 호출하지 않았으니 한도에서 빠진다").isNull();
+        assertThat(holder[0].getStatus()).isEqualTo("FAILED");
+    }
+}

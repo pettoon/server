@@ -1,0 +1,121 @@
+package com.pettoon.backend.domain.webtoon.controller;
+
+import com.pettoon.backend.domain.webtoon.dto.GenerationCreateResponse;
+import com.pettoon.backend.domain.webtoon.service.GenerationService;
+import com.pettoon.backend.global.exception.CustomErrorCode;
+import com.pettoon.backend.global.exception.CustomException;
+import com.pettoon.backend.global.exception.GlobalExceptionHandler;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@ExtendWith(MockitoExtension.class)
+class GenerationControllerTest {
+
+    private static final Long USER_ID = 1L;
+    private static final String VALID_BODY = "{\"prompt\":\"산책\",\"style\":\"LINE_ART\","
+            + "\"sourceImageKeys\":[\"dev/a.jpg\",\"dev/b.jpg\",\"dev/c.jpg\"]}";
+
+    @Mock
+    private GenerationService generationService;
+
+    @InjectMocks
+    private GenerationController controller;
+
+    private MockMvc mockMvc;
+
+    @BeforeEach
+    void setUp() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(USER_ID, null, List.of()));
+
+        mockMvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
+                .build();
+    }
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void 생성을_시작하면_generationId와_남은_횟수를_돌려준다() throws Exception {
+        when(generationService.create(any(), any()))
+                .thenReturn(new GenerationCreateResponse(77L, "PROCESSING", 1, 14));
+
+        mockMvc.perform(post("/api/webtoon-generations").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.generationId").value(77))
+                .andExpect(jsonPath("$.data.status").value("PROCESSING"))
+                .andExpect(jsonPath("$.data.remainingToday").value(1))
+                .andExpect(jsonPath("$.data.remainingThisMonth").value(14));
+    }
+
+    @Test
+    void 사진이_3장이_아니거나_그림체가_없거나_설명이_너무_길면_400이다() throws Exception {
+        String[] bodies = {
+                "{\"style\":\"LINE_ART\",\"sourceImageKeys\":[\"a\",\"b\"]}",
+                "{\"style\":\"LINE_ART\",\"sourceImageKeys\":[\"a\",\"b\",\"c\",\"d\"]}",
+                "{\"style\":\"LINE_ART\"}",
+                "{\"sourceImageKeys\":[\"a\",\"b\",\"c\"]}",
+                "{\"style\":\"  \",\"sourceImageKeys\":[\"a\",\"b\",\"c\"]}",
+                "{\"style\":\"LINE_ART\",\"sourceImageKeys\":[\"a\",\"\",\"c\"]}",
+                "{\"style\":\"LINE_ART\",\"prompt\":\"" + "가".repeat(101) + "\",\"sourceImageKeys\":[\"a\",\"b\",\"c\"]}",
+                "{\"style\":\"" + "S".repeat(31) + "\",\"sourceImageKeys\":[\"a\",\"b\",\"c\"]}",
+        };
+
+        for (String body : bodies) {
+            mockMvc.perform(post("/api/webtoon-generations").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+        }
+
+        verifyNoInteractions(generationService);
+    }
+
+    @Test
+    void 동물_사진이_아니면_422와_문제_컷_번호를_돌려준다() throws Exception {
+        when(generationService.create(any(), any())).thenThrow(
+                new CustomException(CustomErrorCode.NOT_ANIMAL_PHOTO, Map.of("invalidCuts", List.of(2))));
+
+        mockMvc.perform(post("/api/webtoon-generations").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value(4002))
+                .andExpect(jsonPath("$.data.invalidCuts[0]").value(2));
+    }
+
+    @Test
+    void 한도를_넘으면_429이고_하루와_월은_코드가_다르다() throws Exception {
+        when(generationService.create(any(), any()))
+                .thenThrow(new CustomException(CustomErrorCode.DAILY_LIMIT_EXCEEDED))
+                .thenThrow(new CustomException(CustomErrorCode.MONTHLY_LIMIT_EXCEEDED));
+
+        mockMvc.perform(post("/api/webtoon-generations").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value(4003));
+        mockMvc.perform(post("/api/webtoon-generations").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value(4004));
+    }
+}

@@ -24,7 +24,7 @@ class GenerationQuotaServiceTest {
     private WebtoonGenerationRepository generationRepository;
 
     private GenerationQuotaService service(Instant now) {
-        return new GenerationQuotaService(generationRepository, new GenerationQuotaProperties(2, 20),
+        return new GenerationQuotaService(generationRepository, new GenerationQuotaProperties(2, 20, 10000, 25, 10),
                 Clock.fixed(now, KST));
     }
 

@@ -36,9 +36,9 @@ public class FileService {
 
     public PresignedUrlResponse createUploadUrl(Long userId, FilePurpose purpose, String contentType, long fileSize) {
         String extension = EXTENSIONS.get(contentType);
-        if (extension == null) {
+        if (extension == null || !purpose.contentTypes().contains(contentType)) {
             throw new CustomException(CustomErrorCode.FILE_TYPE_NOT_ALLOWED,
-                    String.join(", ", EXTENSIONS.keySet().stream().sorted().toList()) + " 형식만 올릴 수 있습니다.");
+                    String.join(", ", purpose.contentTypes()) + " 형식만 올릴 수 있습니다.");
         }
         long maxBytes = uploadProperties.maxFileSizeBytes();
         if (fileSize > maxBytes) {
