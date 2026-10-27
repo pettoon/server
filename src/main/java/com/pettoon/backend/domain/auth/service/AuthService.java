@@ -1,10 +1,7 @@
 
 package com.pettoon.backend.domain.auth.service;
 
-import com.pettoon.backend.domain.auth.dto.KakaoLoginResponse;
-import com.pettoon.backend.domain.auth.dto.KakaoUserInfoResponse;
-import com.pettoon.backend.domain.auth.dto.TokenResponse;
-import com.pettoon.backend.domain.auth.dto.SignupRequest;
+import com.pettoon.backend.domain.auth.dto.*;
 import com.pettoon.backend.domain.user.entity.User;
 import com.pettoon.backend.domain.user.repository.UserRepository;
 import com.pettoon.backend.global.exception.CustomErrorCode;
@@ -153,6 +150,70 @@ public class AuthService {
 
         // 10. 발급된 토큰 반환
         return new TokenResponse(accessToken, refreshToken);
+    }
+
+    @Transactional
+    public TokenResponse reissue(TokenReissueRequest request) {
+
+        // 1. Refresh Token 추출
+        String refreshToken = request.refreshToken();
+
+        // 2. Refresh Token 유효성 및 만료 검증
+        jwtTokenProvider.validateRefreshToken(refreshToken);
+
+        // 3. Refresh Token에서 사용자 ID 추출
+        Long userId;
+        try {
+            userId = jwtTokenProvider.getUserId(refreshToken);
+        } catch (RuntimeException e) {
+            throw new CustomException(CustomErrorCode.INVALID_REFRESH_TOKEN);
+        }
+
+        // 4. 사용자 조회
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new CustomException(
+                        CustomErrorCode.INVALID_REFRESH_TOKEN
+                ));
+
+        // 5. DB에 저장된 Refresh Token 검증
+        String refreshTokenHash = hashToken(refreshToken);
+
+        if (user.getRefreshTokenHash() == null
+                || user.getRefreshTokenExpiresAt() == null
+                || !user.getRefreshTokenHash().equals(refreshTokenHash)
+                || !user.getRefreshTokenExpiresAt().isAfter(LocalDateTime.now())) {
+
+            throw new CustomException(
+                    CustomErrorCode.INVALID_REFRESH_TOKEN
+            );
+        }
+
+        // 6. 새로운 JWT 발급
+        String newAccessToken =
+                jwtTokenProvider.createAccessToken(user.getId());
+
+        String newRefreshToken =
+                jwtTokenProvider.createRefreshToken(user.getId());
+
+        // 7. 새로운 Refresh Token 해시 및 만료 시간 계산
+        String newRefreshTokenHash = hashToken(newRefreshToken);
+
+        LocalDateTime newRefreshTokenExpiresAt =
+                LocalDateTime.now().plusNanos(
+                        refreshTokenExpiration * 1_000_000
+                );
+
+        // 8. DB의 Refresh Token 정보 갱신
+        user.updateRefreshToken(
+                newRefreshTokenHash,
+                newRefreshTokenExpiresAt
+        );
+
+        // 9. 새로운 JWT 반환
+        return new TokenResponse(
+                newAccessToken,
+                newRefreshToken
+        );
     }
 
     private String hashToken(String token) {

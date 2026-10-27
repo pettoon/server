@@ -59,15 +59,17 @@ public class AuthController {
     }
 
     @Operation(
-            summary = "토큰 재발급",
-            description = "Refresh Token을 이용하여 Access Token과 Refresh Token을 재발급합니다."
+            summary = "JWT 토큰 재발급",
+            description = "Refresh Token을 검증하고 새로운 Access Token과 Refresh Token을 발급합니다."
     )
     @ApiResponse(responseCode = "200", description = "토큰 재발급 성공")
     @PostMapping("/reissue")
     public ResponseEntity<BaseResponse<TokenResponse>> reissue(
-            @RequestBody TokenReissueRequest request
+            @Valid @RequestBody TokenReissueRequest request
     ) {
-        return notImplemented();
+        TokenResponse response = authService.reissue(request);
+
+        return ResponseEntity.ok(BaseResponse.success(response));
     }
 
     @Operation(
