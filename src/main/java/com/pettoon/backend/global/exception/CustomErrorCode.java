@@ -28,7 +28,10 @@ public enum CustomErrorCode {
     ALREADY_REGISTERED_USER(CONFLICT, 2010, "이미 가입된 사용자입니다."),
 
     // Webtoon (4xxx)
-    WEBTOON_NOT_FOUND(NOT_FOUND, 4001, "만화를 찾을 수 없습니다.");
+    WEBTOON_NOT_FOUND(NOT_FOUND, 4001, "만화를 찾을 수 없습니다."),
+
+    // Album (5xxx)
+    ALBUM_NOT_FOUND(NOT_FOUND, 5001, "앨범을 찾을 수 없습니다.");
 
     private final HttpStatus httpStatus;
     private final int code;

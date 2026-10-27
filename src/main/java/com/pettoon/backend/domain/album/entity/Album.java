@@ -26,4 +26,15 @@ public class Album extends BaseEntity {
 
     @Column(name = "cover_image_url", columnDefinition = "TEXT")
     private String coverImageUrl;
+
+    public static Album create(User user, String name) {
+        Album album = new Album();
+        album.user = user;
+        album.name = name;
+        return album;
+    }
+
+    public void rename(String name) {
+        this.name = name;
+    }
 }

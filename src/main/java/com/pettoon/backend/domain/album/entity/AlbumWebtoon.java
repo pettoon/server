@@ -30,4 +30,11 @@ public class AlbumWebtoon extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "webtoon_id", nullable = false)
     private Webtoon webtoon;
+
+    public static AlbumWebtoon of(Album album, Webtoon webtoon) {
+        AlbumWebtoon albumWebtoon = new AlbumWebtoon();
+        albumWebtoon.album = album;
+        albumWebtoon.webtoon = webtoon;
+        return albumWebtoon;
+    }
 }

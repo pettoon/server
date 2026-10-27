@@ -203,7 +203,7 @@ W-03의 `다음`(Draft의 `만화 확정`)은 화면 이동만 있고 서버 상
 | # | API | 용도 | 요청 (주요) | 응답 (주요) | 테이블 | 상태 |
 |---|---|---|---|---|---|---|
 | F-1 | `GET /webtoons/{id}` | 상세 조회 | - | `cuts[]`(컷 1~3), `content`, `tags`, `recordDate`, `sourceImageUrls`, `isFavorite`, `albumIds`, `linkedStoryCount`(이 만화로 올린 스토리 수) | webtoons, webtoon_generations | DB 반영됨. 태그, 앨범 다대다(`album_webtoons`). `linkedStoryCount`는 만화 삭제(F-4) 전에 `스토리도 함께 삭제돼요` 알럿을 띄우기 위한 값(2026-10-27 확정). **구현됨(2026-10-28)**: `GET /api/webtoons/{id}`, 내 만화만 조회하고 남의 만화·없는 만화는 똑같이 `404`(`WEBTOON_NOT_FOUND`, 4001) |
-| F-2 | `PUT /webtoons/{id}/favorite`, `DELETE /webtoons/{id}/favorite` | 즐겨찾기 | - | `isFavorite` | webtoons | 추정. 갤러리에 `즐겨찾기 12`가 있으나 버튼 위치는 화면에 없음 |
+| F-2 | `PUT /webtoons/{id}/favorite`, `DELETE /webtoons/{id}/favorite` | 즐겨찾기 | - | `isFavorite` | webtoons | 추정. 갤러리에 `즐겨찾기 12`가 있으나 버튼 위치는 화면에 없음. **구현됨(2026-10-28)**: `PUT`·`DELETE /api/webtoons/{id}/favorite`, 이미 그 상태여도 같은 결과, 내 만화가 아니면 `404` |
 | F-3 | `PATCH /webtoons/{id}` | 일기·태그 수정 | `content`, `tags[]` | `webtoon` | webtoons | 추정. 날짜 옆 편집 아이콘은 기록 날짜 수정이 아님(2026-10-27 답변). 수정 대상은 일기 문구로 보고, 기록 날짜는 바꾸지 않음. `tags[]` 검증은 D-4와 같음. **구현됨(2026-10-28, 일기 문구만)**: `PATCH /api/webtoons/{id}`, 요청 `content`(필수, 최대 100자), 응답은 F-1과 같은 상세. `tags[]`는 만화에 태그를 붙이는 방법(5장 최종 UI 확인 사항 1번)이 정해지면 추가 |
 | F-4 | `DELETE /webtoons/{id}` | 만화 삭제 | - | - | webtoons | 추정(상세에 삭제 버튼이 없어 화면은 아직 없음). **D-4 교체와 같은 규칙으로 처리(2026-10-27 결정)**: 연결된 스토리를 좋아요·댓글과 함께 삭제하고(알럿으로 안내), 한 트랜잭션으로 지우며, 커밋 뒤 S3 파일을 정리하고, 생성 건 행은 남김. 삭제 전 알럿에 쓰는 스토리 수는 F-1의 `linkedStoryCount`로 받음(2026-10-27 확정) |
 
@@ -219,12 +219,12 @@ W-03의 `다음`(Draft의 `만화 확정`)은 화면 이동만 있고 서버 상
 
 | # | API | 용도 | 요청 (주요) | 응답 (주요) | 테이블 | 상태 |
 |---|---|---|---|---|---|---|
-| G-1 | `GET /webtoons` | 갤러리 전체, 즐겨찾기, 앨범별 목록. 스토리 작성의 `만화 추가` 선택에도 사용 | `scope`(전체, 즐겨찾기), `albumId?`, `cursor`, `size` | `items[]`(id, thumbnailUrl(3컷 합성), recordDate, tags), `nextCursor`, `totalCount` | webtoons, album_webtoons | DB 반영됨. 태그, 앨범 다대다(`album_webtoons`). |
-| G-2 | `GET /albums` | 모음 탭 앨범 목록 | - | `totalCount`(전체), `favoriteCount`, `albums[]`(id, name, coverImageUrl, count) | albums, album_webtoons, webtoons | DB 반영됨. `즐겨찾기`는 앨범이 아니라 `is_favorite` 집계. |
-| G-3 | `POST /albums` | 앨범 만들기 | `name`(최대 100자), `webtoonIds[]` | `album` | albums, album_webtoons | DB 반영됨. **만화 1개를 여러 앨범에 넣을 수 있어서** 연결 테이블(`album_webtoons`) 사용. |
-| G-4 | `PATCH /albums/{id}` | 앨범 이름·커버 수정 | `name`, `coverImageUrl` | `album` | albums | 추정 |
-| G-5 | `DELETE /albums/{id}` | 앨범 삭제 | - | - | albums, album_webtoons | 추정. 만화는 남기고 앨범 연결만 삭제 |
-| G-6 | `PUT /albums/{id}/webtoons` | 앨범에 만화 추가·제거 | `webtoonIds[]` | `count` | album_webtoons | 추정 |
+| G-1 | `GET /webtoons` | 갤러리 전체, 즐겨찾기, 앨범별 목록. 스토리 작성의 `만화 추가` 선택에도 사용 | `scope`(전체, 즐겨찾기), `albumId?`, `cursor`, `size` | `items[]`(id, thumbnailUrl(3컷 합성), recordDate, tags, isFavorite), `nextCursor`, `totalCount` | webtoons, album_webtoons | DB 반영됨. 태그, 앨범 다대다(`album_webtoons`). **구현됨(2026-10-28)**: `GET /api/webtoons`, `scope`는 `ALL`(기본)·`FAVORITES`, `size`는 1~50(기본 20, 벗어나면 `400`), 최신 날짜 순. 기록 날짜가 사용자당 하나뿐이라 `cursor`는 이전 응답의 `nextCursor`(마지막 항목의 날짜)이고 더 없으면 `nextCursor`는 null. `totalCount`는 범위·앨범 조건에 맞는 전체 수. 내 앨범이 아닌 `albumId`는 `404`(`ALBUM_NOT_FOUND`, 5001) |
+| G-2 | `GET /albums` | 모음 탭 앨범 목록 | - | `totalCount`(전체), `favoriteCount`, `albums[]`(id, name, coverImageUrl, count) | albums, album_webtoons, webtoons | DB 반영됨. `즐겨찾기`는 앨범이 아니라 `is_favorite` 집계. **구현됨(2026-10-28)**: `GET /api/albums`, 최근에 만든 앨범부터. `coverImageUrl`은 앨범에 설정한 커버가 없으면 담긴 만화 중 가장 최근 만화의 이미지(담긴 만화도 없으면 null) |
+| G-3 | `POST /albums` | 앨범 만들기 | `name`(최대 100자), `webtoonIds[]` | `album` | albums, album_webtoons | DB 반영됨. **만화 1개를 여러 앨범에 넣을 수 있어서** 연결 테이블(`album_webtoons`) 사용. **구현됨(2026-10-28)**: `POST /api/albums`, 이름은 앞뒤 공백을 지우고, `webtoonIds`는 생략·빈 목록 가능, 중복은 한 번만 담음. 내 만화가 아닌 ID가 하나라도 있으면 앨범을 만들지 않고 `404`(`WEBTOON_NOT_FOUND`) |
+| G-4 | `PATCH /albums/{id}` | 앨범 이름·커버 수정 | `name`, `coverImageUrl` | `album` | albums | 추정. **구현됨(2026-10-28, 이름만)**: `PATCH /api/albums/{id}`. 앨범 만들기 화면에 커버를 고르는 곳이 없고 커버는 담긴 만화에서 정해지므로 `coverImageUrl`은 받지 않음. 직접 커버를 올릴 필요가 생기면 업로드(B-2)와 `fileKey` 검증 규칙을 정한 뒤 추가 |
+| G-5 | `DELETE /albums/{id}` | 앨범 삭제 | - | - | albums, album_webtoons | 추정. 만화는 남기고 앨범 연결만 삭제. **구현됨(2026-10-28)**: `DELETE /api/albums/{id}`, 연결을 먼저 지운 뒤 앨범을 지움 |
+| G-6 | `PUT /albums/{id}/webtoons` | 앨범에 만화 추가·제거 | `webtoonIds[]` | `count` | album_webtoons | 추정. **구현됨(2026-10-28)**: `PUT /api/albums/{id}/webtoons`, `webtoonIds`로 앨범의 만화를 **통째로 바꿈**(목록에 없으면 빠지고 새로 있으면 담김, 빈 목록이면 모두 빠짐, 목록이 없으면 `400`). 내 만화가 아닌 ID가 있으면 `404` |
 
 ### H. 커뮤니티
 

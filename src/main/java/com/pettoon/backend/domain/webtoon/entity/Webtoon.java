@@ -60,4 +60,8 @@ public class Webtoon extends BaseEntity {
     public void updateContent(String content) {
         this.content = content;
     }
+
+    public void changeFavorite(boolean favorite) {
+        this.isFavorite = favorite;
+    }
 }

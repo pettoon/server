@@ -1,6 +1,10 @@
 package com.pettoon.backend.domain.webtoon.controller;
 
 import com.pettoon.backend.domain.webtoon.dto.CalendarDayResponse;
+import com.pettoon.backend.domain.webtoon.dto.FavoriteResponse;
+import com.pettoon.backend.domain.webtoon.dto.GalleryItemResponse;
+import com.pettoon.backend.domain.webtoon.dto.GalleryResponse;
+import com.pettoon.backend.domain.webtoon.dto.GalleryScope;
 import com.pettoon.backend.domain.webtoon.dto.WebtoonByDateResponse;
 import com.pettoon.backend.domain.webtoon.dto.WebtoonCalendarResponse;
 import com.pettoon.backend.domain.webtoon.dto.WebtoonDetailResponse;
@@ -30,8 +34,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -63,6 +69,60 @@ class WebtoonControllerTest {
     @AfterEach
     void tearDown() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void 갤러리는_파라미터를_생략하면_전체_첫_페이지_20개로_조회한다() throws Exception {
+        when(webtoonService.getGallery(USER_ID, GalleryScope.ALL, null, null, 20))
+                .thenReturn(new GalleryResponse(
+                        List.of(new GalleryItemResponse(
+                                3L, "https://signed/t.png", LocalDate.of(2026, 10, 15), List.of("행복"), true)),
+                        "2026-10-15", 24L));
+
+        mockMvc.perform(get("/api/webtoons"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].id").value(3))
+                .andExpect(jsonPath("$.data.items[0].thumbnailUrl").value("https://signed/t.png"))
+                .andExpect(jsonPath("$.data.items[0].isFavorite").value(true))
+                .andExpect(jsonPath("$.data.nextCursor").value("2026-10-15"))
+                .andExpect(jsonPath("$.data.totalCount").value(24));
+    }
+
+    @Test
+    void 갤러리는_범위_앨범_커서_개수를_그대로_서비스에_전달한다() throws Exception {
+        when(webtoonService.getGallery(USER_ID, GalleryScope.FAVORITES, 3L, LocalDate.of(2026, 10, 20), 10))
+                .thenReturn(new GalleryResponse(List.of(), null, 0L));
+
+        mockMvc.perform(get("/api/webtoons")
+                        .param("scope", "FAVORITES").param("albumId", "3")
+                        .param("cursor", "2026-10-20").param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.nextCursor").doesNotExist());
+
+        verify(webtoonService).getGallery(USER_ID, GalleryScope.FAVORITES, 3L, LocalDate.of(2026, 10, 20), 10);
+    }
+
+    @Test
+    void 갤러리에서_범위나_커서_형식이_틀리면_400이다() throws Exception {
+        mockMvc.perform(get("/api/webtoons").param("scope", "MINE"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/webtoons").param("cursor", "yesterday"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(webtoonService);
+    }
+
+    @Test
+    void 즐겨찾기는_PUT으로_켜고_DELETE로_끈다() throws Exception {
+        when(webtoonService.setFavorite(USER_ID, 5L, true)).thenReturn(new FavoriteResponse(true));
+        when(webtoonService.setFavorite(USER_ID, 5L, false)).thenReturn(new FavoriteResponse(false));
+
+        mockMvc.perform(put("/api/webtoons/5/favorite"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.isFavorite").value(true));
+        mockMvc.perform(delete("/api/webtoons/5/favorite"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.isFavorite").value(false));
     }
 
     @Test

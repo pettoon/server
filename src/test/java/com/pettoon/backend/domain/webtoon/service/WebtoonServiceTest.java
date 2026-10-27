@@ -1,5 +1,8 @@
 package com.pettoon.backend.domain.webtoon.service;
 
+import com.pettoon.backend.domain.album.repository.AlbumRepository;
+import com.pettoon.backend.domain.webtoon.dto.GalleryResponse;
+import com.pettoon.backend.domain.webtoon.dto.GalleryScope;
 import com.pettoon.backend.domain.webtoon.dto.WebtoonByDateResponse;
 import com.pettoon.backend.domain.webtoon.dto.WebtoonCalendarResponse;
 import com.pettoon.backend.domain.webtoon.dto.WebtoonDetailResponse;
@@ -12,10 +15,12 @@ import com.pettoon.backend.global.storage.StorageService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.BeanUtils;
+import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
@@ -25,7 +30,9 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -38,6 +45,9 @@ class WebtoonServiceTest {
 
     @Mock
     private WebtoonRepository webtoonRepository;
+
+    @Mock
+    private AlbumRepository albumRepository;
 
     @Mock
     private StorageService storageService;
@@ -181,6 +191,99 @@ class WebtoonServiceTest {
         when(webtoonRepository.findByIdAndUser_Id(99L, USER_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> webtoonService.updateContent(USER_ID, 99L, "문구"))
+                .isInstanceOfSatisfying(CustomException.class, e ->
+                        assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.WEBTOON_NOT_FOUND));
+    }
+
+    @Test
+    void 갤러리_첫_페이지는_size개만_담고_다음_커서와_전체_개수를_돌려준다() {
+        // size가 2면 다음 페이지가 있는지 알기 위해 3개를 읽는다
+        when(webtoonRepository.findGallery(eq(USER_ID), eq(LocalDate.of(9999, 12, 31)), eq(false), any(Pageable.class)))
+                .thenReturn(List.of(
+                        webtoon(3L, LocalDate.of(2026, 10, 15), "셋", List.of()),
+                        webtoon(2L, LocalDate.of(2026, 10, 10), "둘", List.of("행복")),
+                        webtoon(1L, LocalDate.of(2026, 10, 5), "하나", List.of())));
+        when(webtoonRepository.countGallery(USER_ID, false)).thenReturn(24L);
+
+        GalleryResponse response = webtoonService.getGallery(USER_ID, GalleryScope.ALL, null, null, 2);
+
+        assertThat(response.items()).extracting("id").containsExactly(3L, 2L);
+        assertThat(response.items().get(0).thumbnailUrl()).isEqualTo("https://signed/w/3/result.png");
+        assertThat(response.items().get(1).tags()).containsExactly("행복");
+        assertThat(response.nextCursor()).isEqualTo("2026-10-10");
+        assertThat(response.totalCount()).isEqualTo(24L);
+
+        ArgumentCaptor<Pageable> page = ArgumentCaptor.forClass(Pageable.class);
+        verify(webtoonRepository).findGallery(eq(USER_ID), any(), eq(false), page.capture());
+        assertThat(page.getValue().getPageSize()).isEqualTo(3);
+    }
+
+    @Test
+    void 갤러리_마지막_페이지는_다음_커서가_null이고_커서와_즐겨찾기_범위를_그대로_쓴다() {
+        LocalDate cursor = LocalDate.of(2026, 10, 10);
+        when(webtoonRepository.findGallery(eq(USER_ID), eq(cursor), eq(true), any(Pageable.class)))
+                .thenReturn(List.of(webtoon(1L, LocalDate.of(2026, 10, 5), "하나", List.of())));
+        when(webtoonRepository.countGallery(USER_ID, true)).thenReturn(1L);
+
+        GalleryResponse response = webtoonService.getGallery(USER_ID, GalleryScope.FAVORITES, null, cursor, 20);
+
+        assertThat(response.items()).hasSize(1);
+        assertThat(response.nextCursor()).isNull();
+        assertThat(response.totalCount()).isEqualTo(1L);
+    }
+
+    @Test
+    void 갤러리에서_앨범을_고르면_그_앨범의_만화만_조회한다() {
+        when(albumRepository.existsByIdAndUser_Id(3L, USER_ID)).thenReturn(true);
+        when(webtoonRepository.findGalleryByAlbum(
+                eq(USER_ID), eq(3L), eq(LocalDate.of(9999, 12, 31)), eq(false), any(Pageable.class)))
+                .thenReturn(List.of(webtoon(1L, LocalDate.of(2026, 10, 5), "하나", List.of())));
+        when(webtoonRepository.countGalleryByAlbum(USER_ID, 3L, false)).thenReturn(25L);
+
+        GalleryResponse response = webtoonService.getGallery(USER_ID, GalleryScope.ALL, 3L, null, 20);
+
+        assertThat(response.items()).hasSize(1);
+        assertThat(response.totalCount()).isEqualTo(25L);
+        verify(webtoonRepository, never()).findGallery(any(), any(), anyBoolean(), any());
+    }
+
+    @Test
+    void 갤러리에서_내_앨범이_아니면_404이고_목록은_조회하지_않는다() {
+        when(albumRepository.existsByIdAndUser_Id(99L, USER_ID)).thenReturn(false);
+
+        assertThatThrownBy(() -> webtoonService.getGallery(USER_ID, GalleryScope.ALL, 99L, null, 20))
+                .isInstanceOfSatisfying(CustomException.class, e ->
+                        assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.ALBUM_NOT_FOUND));
+        verify(webtoonRepository, never()).findGalleryByAlbum(any(), any(), any(), anyBoolean(), any());
+    }
+
+    @Test
+    void 갤러리_size가_1에서_50을_벗어나면_잘못된_입력이다() {
+        for (int size : new int[]{0, -1, 51}) {
+            assertThatThrownBy(() -> webtoonService.getGallery(USER_ID, GalleryScope.ALL, null, null, size))
+                    .isInstanceOfSatisfying(CustomException.class, e ->
+                            assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.INVALID_INPUT));
+        }
+    }
+
+    @Test
+    void 즐겨찾기를_켜고_끈다() {
+        Webtoon webtoon = webtoon(5L, LocalDate.of(2026, 10, 27), "어제", List.of());
+        ReflectionTestUtils.setField(webtoon, "isFavorite", false);
+        when(webtoonRepository.findByIdAndUser_Id(5L, USER_ID)).thenReturn(Optional.of(webtoon));
+
+        assertThat(webtoonService.setFavorite(USER_ID, 5L, true).isFavorite()).isTrue();
+        assertThat(webtoon.isFavorite()).isTrue();
+        // 이미 켜져 있어도 같은 결과다
+        assertThat(webtoonService.setFavorite(USER_ID, 5L, true).isFavorite()).isTrue();
+        assertThat(webtoonService.setFavorite(USER_ID, 5L, false).isFavorite()).isFalse();
+    }
+
+    @Test
+    void 내_만화가_아니면_즐겨찾기도_404이다() {
+        when(webtoonRepository.findByIdAndUser_Id(99L, USER_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> webtoonService.setFavorite(USER_ID, 99L, true))
                 .isInstanceOfSatisfying(CustomException.class, e ->
                         assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.WEBTOON_NOT_FOUND));
     }

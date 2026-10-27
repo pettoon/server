@@ -1,6 +1,11 @@
 package com.pettoon.backend.domain.webtoon.service;
 
+import com.pettoon.backend.domain.album.repository.AlbumRepository;
 import com.pettoon.backend.domain.webtoon.dto.CalendarDayResponse;
+import com.pettoon.backend.domain.webtoon.dto.FavoriteResponse;
+import com.pettoon.backend.domain.webtoon.dto.GalleryItemResponse;
+import com.pettoon.backend.domain.webtoon.dto.GalleryResponse;
+import com.pettoon.backend.domain.webtoon.dto.GalleryScope;
 import com.pettoon.backend.domain.webtoon.dto.WebtoonByDateResponse;
 import com.pettoon.backend.domain.webtoon.dto.WebtoonCalendarResponse;
 import com.pettoon.backend.domain.webtoon.dto.WebtoonDetailResponse;
@@ -12,6 +17,8 @@ import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
 import com.pettoon.backend.global.storage.StorageService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,7 +35,14 @@ public class WebtoonService {
     /** 캘린더 한 번에 조회할 수 있는 최대 기간(일). 주간·월간 조회에 충분한 값 */
     static final long MAX_CALENDAR_DAYS = 62;
 
+    /** 갤러리 한 번에 조회할 수 있는 최대 개수 */
+    static final int MAX_GALLERY_SIZE = 50;
+
+    /** 커서가 없을 때 쓰는 값. 어떤 기록 날짜보다도 늦다. */
+    static final LocalDate NO_CURSOR = LocalDate.of(9999, 12, 31);
+
     private final WebtoonRepository webtoonRepository;
+    private final AlbumRepository albumRepository;
     private final StorageService storageService;
 
     /** C-2. 그 날짜의 내 만화. 없으면 webtoon이 null이다. */
@@ -72,6 +86,55 @@ public class WebtoonService {
         return toDetail(webtoon);
     }
 
+    /** F-2. 즐겨찾기 켜기·끄기. 이미 그 상태여도 같은 결과를 돌려준다. */
+    @Transactional
+    public FavoriteResponse setFavorite(Long userId, Long webtoonId, boolean favorite) {
+        Webtoon webtoon = findMyWebtoon(userId, webtoonId);
+        webtoon.changeFavorite(favorite);
+
+        return new FavoriteResponse(webtoon.isFavorite());
+    }
+
+    /**
+     * G-1. 갤러리 목록. 최신 날짜 순이고, cursor보다 이전 날짜부터 size개를 돌려준다.
+     * 날짜는 사용자당 하나뿐이라 마지막 항목의 기록 날짜를 다음 커서로 쓴다.
+     */
+    public GalleryResponse getGallery(
+            Long userId, GalleryScope scope, Long albumId, LocalDate cursor, int size
+    ) {
+        if (size < 1 || size > MAX_GALLERY_SIZE) {
+            throw new CustomException(
+                    CustomErrorCode.INVALID_INPUT,
+                    "size는 1 이상 " + MAX_GALLERY_SIZE + " 이하여야 합니다."
+            );
+        }
+        if (albumId != null && !albumRepository.existsByIdAndUser_Id(albumId, userId)) {
+            throw new CustomException(CustomErrorCode.ALBUM_NOT_FOUND);
+        }
+
+        boolean favoriteOnly = scope == GalleryScope.FAVORITES;
+        LocalDate before = cursor == null ? NO_CURSOR : cursor;
+        // 다음 페이지가 있는지 알기 위해 하나 더 읽는다
+        Pageable page = PageRequest.of(0, size + 1);
+
+        List<Webtoon> rows = albumId == null
+                ? webtoonRepository.findGallery(userId, before, favoriteOnly, page)
+                : webtoonRepository.findGalleryByAlbum(userId, albumId, before, favoriteOnly, page);
+
+        boolean hasNext = rows.size() > size;
+        List<Webtoon> pageRows = hasNext ? rows.subList(0, size) : rows;
+
+        long totalCount = albumId == null
+                ? webtoonRepository.countGallery(userId, favoriteOnly)
+                : webtoonRepository.countGalleryByAlbum(userId, albumId, favoriteOnly);
+
+        return new GalleryResponse(
+                pageRows.stream().map(this::toGalleryItem).toList(),
+                hasNext ? pageRows.get(pageRows.size() - 1).getRecordDate().toString() : null,
+                totalCount
+        );
+    }
+
     private Webtoon findMyWebtoon(Long userId, Long webtoonId) {
         return webtoonRepository.findByIdAndUser_Id(webtoonId, userId)
                 .orElseThrow(() -> new CustomException(CustomErrorCode.WEBTOON_NOT_FOUND));
@@ -96,6 +159,16 @@ public class WebtoonService {
                 webtoon.getContent(),
                 tagsOf(webtoon),
                 webtoon.getRecordDate()
+        );
+    }
+
+    private GalleryItemResponse toGalleryItem(Webtoon webtoon) {
+        return new GalleryItemResponse(
+                webtoon.getId(),
+                toUrl(webtoon.getImageUrl()),
+                webtoon.getRecordDate(),
+                tagsOf(webtoon),
+                webtoon.isFavorite()
         );
     }
 

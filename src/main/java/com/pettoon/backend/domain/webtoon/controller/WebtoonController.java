@@ -1,5 +1,8 @@
 package com.pettoon.backend.domain.webtoon.controller;
 
+import com.pettoon.backend.domain.webtoon.dto.FavoriteResponse;
+import com.pettoon.backend.domain.webtoon.dto.GalleryResponse;
+import com.pettoon.backend.domain.webtoon.dto.GalleryScope;
 import com.pettoon.backend.domain.webtoon.dto.WebtoonByDateResponse;
 import com.pettoon.backend.domain.webtoon.dto.WebtoonCalendarResponse;
 import com.pettoon.backend.domain.webtoon.dto.WebtoonContentUpdateRequest;
@@ -19,9 +22,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -37,6 +42,33 @@ import java.time.LocalDate;
 public class WebtoonController {
 
     private final WebtoonService webtoonService;
+
+    @Operation(
+            summary = "갤러리 목록 조회",
+            description = "내 만화를 최신 날짜 순으로 조회합니다. scope로 전체/즐겨찾기를, albumId로 앨범을 고를 수 있고, "
+                    + "cursor(이전 응답의 nextCursor)와 size로 이어서 읽습니다."
+    )
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "404", description = "앨범을 찾을 수 없음")
+    @GetMapping
+    public ResponseEntity<BaseResponse<GalleryResponse>> getGallery(
+            @AuthenticationPrincipal Long userId,
+
+            @Parameter(description = "조회 범위 (ALL=전체, FAVORITES=즐겨찾기). 생략하면 ALL", example = "ALL")
+            @RequestParam(defaultValue = "ALL") GalleryScope scope,
+
+            @Parameter(description = "이 앨범에 담긴 만화만 조회 (생략하면 앨범 구분 없음)")
+            @RequestParam(required = false) Long albumId,
+
+            @Parameter(description = "이전 응답의 nextCursor (첫 조회 시 생략)", example = "2026-10-20")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate cursor,
+
+            @Parameter(description = "한 번에 가져올 개수 (1~50, 기본 20)", example = "20")
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        return ResponseEntity.ok(BaseResponse.success(
+                webtoonService.getGallery(userId, scope, albumId, cursor, size)));
+    }
 
     @Operation(
             summary = "날짜별 만화 조회",
@@ -85,6 +117,28 @@ public class WebtoonController {
             @PathVariable Long webtoonId
     ) {
         return ResponseEntity.ok(BaseResponse.success(webtoonService.getDetail(userId, webtoonId)));
+    }
+
+    @Operation(summary = "즐겨찾기 켜기", description = "내 만화를 즐겨찾기에 넣습니다. 이미 즐겨찾기여도 같은 결과입니다.")
+    @ApiResponse(responseCode = "200", description = "처리 성공")
+    @ApiResponse(responseCode = "404", description = "만화를 찾을 수 없음")
+    @PutMapping("/{webtoonId}/favorite")
+    public ResponseEntity<BaseResponse<FavoriteResponse>> addFavorite(
+            @AuthenticationPrincipal Long userId,
+            @PathVariable Long webtoonId
+    ) {
+        return ResponseEntity.ok(BaseResponse.success(webtoonService.setFavorite(userId, webtoonId, true)));
+    }
+
+    @Operation(summary = "즐겨찾기 끄기", description = "내 만화를 즐겨찾기에서 뺍니다. 이미 아니어도 같은 결과입니다.")
+    @ApiResponse(responseCode = "200", description = "처리 성공")
+    @ApiResponse(responseCode = "404", description = "만화를 찾을 수 없음")
+    @DeleteMapping("/{webtoonId}/favorite")
+    public ResponseEntity<BaseResponse<FavoriteResponse>> removeFavorite(
+            @AuthenticationPrincipal Long userId,
+            @PathVariable Long webtoonId
+    ) {
+        return ResponseEntity.ok(BaseResponse.success(webtoonService.setFavorite(userId, webtoonId, false)));
     }
 
     @Operation(
