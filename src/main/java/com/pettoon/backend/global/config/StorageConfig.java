@@ -4,6 +4,7 @@ import com.pettoon.backend.global.storage.LocalStorageService;
 import com.pettoon.backend.global.storage.S3StorageService;
 import com.pettoon.backend.global.storage.StorageProperties;
 import com.pettoon.backend.global.storage.StorageService;
+import com.pettoon.backend.global.storage.UploadProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -12,7 +13,7 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 @Configuration
-@EnableConfigurationProperties(StorageProperties.class)
+@EnableConfigurationProperties({StorageProperties.class, UploadProperties.class})
 public class StorageConfig {
 
     @Bean

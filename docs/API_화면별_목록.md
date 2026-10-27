@@ -104,7 +104,7 @@
 | # | API | 용도 | 요청 (주요) | 응답 (주요) | 테이블 | 상태 |
 |---|---|---|---|---|---|---|
 | B-1 | `GET /pets/options` | 종류·품종 선택 목록 | `species`(선택) | `species[]`, `breeds[]` | 없음(서버 상수) 또는 common_codes | 보완. 품종 목록을 서버 상수로 정의하거나, 공통코드(`PET_SPECIES`, `PET_BREED_DOG`, `PET_BREED_CAT`)로 관리하고 L-1로 대체 |
-| B-2 | `POST /files/presigned-url` | 프로필·만화 원본·스토리 원본 이미지 업로드 | `purpose`, `contentType`, `fileSize` | `uploadUrl`, `fileKey`, `expiresIn` | 없음(S3) | 가능. S3 준비 필요 (가이드 문서 참고) |
+| B-2 | `POST /files/presigned-url` | 프로필·만화 원본·스토리 원본 이미지 업로드 | `purpose`, `contentType`, `fileSize` | `uploadUrl`, `fileKey`, `expiresIn` | 없음(S3) | **구현됨(2026-10-28)**: `POST /api/files/presigned-url`. `purpose`는 `PET_PROFILE`, `WEBTOON_SOURCE`, `STORY_ORIGINAL`. `contentType`은 jpeg, png, webp만 허용(그 외 `400`, 코드 1004). 크기는 설정값 이하(기본 10MB 임시값, 초과 시 `400`, 코드 1005). 주소 유효 5분이고 서명에 Content-Type과 크기가 포함됨. `fileKey`를 받는 다른 API는 `FileService.requireOwnedKey`로 내 폴더·같은 용도인지 확인(아니면 `400`, 코드 1006). `local` 프로파일은 PUT 가능한 주소가 아니라 파일 위치를 돌려주므로 업로드 흐름은 개발서버에서 확인. 버킷과 EC2 IAM 역할은 AWS에서 확인 필요(가이드 9장) |
 | B-3 | `POST /pets` | 반려동물 등록 (마지막 단계에서 한 번에) | `name`, `gender`, `birthDate?`, `species?`, `breed?`, `profileImageUrl?` | `pet` | pets | 보완. **사용자당 1마리**라 이미 있으면 `409`. `species`는 NOT NULL이라 건너뛰기 시 서버 기본값(`OTHER`) 필요 |
 | B-4 | `GET /pets/me` | 내 반려동물 조회 | - | `pet` 또는 `null` | pets | 가능 |
 | B-5 | `PATCH /pets/me` | 반려동물 정보 수정 (최종 UI `921:5290`, `921:5489`, `921:5342`. J장 참고) | `name`, `gender`, `birthDate`, `species`, `breed`, `profileImageUrl` | `pet` | pets | 가능 |
@@ -592,5 +592,5 @@ W-03의 `다음`(Draft의 `만화 확정`)은 화면 이동만 있고 서버 상
 |---|---|---|---|
 | 0 | 공통 준비 | L-1(구현됨, 2026-10-28), 테스트 데이터 | 테스트 데이터는 `docs/sql/seed_dev_test_data.sql`(사용자·반려동물·생성 건·만화 5개·앨범·스토리). 개발 DB에 실행 대기 중(B-3은 미구현, D-4는 아직 없음). 경로는 코드에 맞춰 `/api`로 정리함 |
 | 1 | 홈·캘린더 (**구현됨, 2026-10-28**) | C-2 → C-1 → F-1 → F-3 | C-1은 `content`, `monthCount`, `totalCount` 포함. F-1은 `albumIds`, `linkedStoryCount` 포함. F-3은 일기 문구만 수정 |
-| 2 | 앨범 | F-2 → G-1 → G-3 → G-2 → G-6 → G-4 → G-5 | 최종 UI 화면이 없어 Draft 기준. G-1의 즐겨찾기 조회가 F-2 뒤에 오도록 함. 앨범 삭제는 연결만 지우고 만화는 남김 |
-| 3 | 만화 생성 | B-2 → D-6 → D-1 → D-2 → D-3 → D-4 → F-4 → E-1 → E-2 | 선행: 이미지 파이프라인, `OPENAI_API_KEY`, 업로드용 주소(B-2는 `StorageService`에 PUT 주소 생성 추가), 테스트용 `pets` 행. D-4(교체)와 F-4(삭제)는 같은 삭제 서비스(스토리·S3·트랜잭션)를 공유. E-2는 4장 15번 결정 뒤 |
+| 2 | 앨범 (**구현됨, 2026-10-28**) | F-2 → G-1 → G-3 → G-2 → G-6 → G-4 → G-5 | 최종 UI 화면이 없어 Draft 기준. G-1의 즐겨찾기 조회가 F-2 뒤에 오도록 함. 앨범 삭제는 연결만 지우고 만화는 남김 |
+| 3 | 만화 생성 (진행 중: B-2 구현됨, 2026-10-28) | B-2 → D-6 → D-1 → D-2 → D-3 → D-4 → F-4 → E-1 → E-2 | 선행: 이미지 파이프라인, `OPENAI_API_KEY`(서버 환경변수로만 설정하고 채팅·파일·커밋에 넣지 않음), 업로드용 주소(B-2 구현 완료. 버킷 `pettoon-dev-images`와 EC2 IAM 역할은 AWS에서 확인 필요, 가이드 9장), 테스트용 `pets` 행. D-4(교체)와 F-4(삭제)는 같은 삭제 서비스(스토리·S3·트랜잭션)를 공유. E-2는 4장 15번 결정 뒤 |

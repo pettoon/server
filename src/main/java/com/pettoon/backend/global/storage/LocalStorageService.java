@@ -5,6 +5,7 @@ import com.pettoon.backend.global.exception.CustomException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import lombok.extern.slf4j.Slf4j;
 
 /** S3 없이 개발할 때 쓰는 로컬 폴더 저장소. 임시 주소는 file: 주소로 대신한다. */
@@ -41,6 +42,12 @@ public class LocalStorageService implements StorageService {
 
     @Override
     public String presignGet(String key) {
+        return resolve(key).toUri().toString();
+    }
+
+    /** 로컬에는 HTTP로 올릴 곳이 없으므로 저장될 파일 위치를 돌려준다. 업로드 흐름은 개발서버(S3)에서 확인한다. */
+    @Override
+    public String presignPut(String key, String contentType, long contentLength, Duration ttl) {
         return resolve(key).toUri().toString();
     }
 

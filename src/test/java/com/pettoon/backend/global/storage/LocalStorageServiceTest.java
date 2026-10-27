@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.pettoon.backend.global.exception.CustomException;
 import java.nio.file.Path;
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -34,6 +35,17 @@ class LocalStorageServiceTest {
     @Test
     void 상위_경로_접근은_거부() {
         assertThatThrownBy(() -> service().put("../escape.png", new byte[] {1}, "image/png"))
+                .isInstanceOf(CustomException.class);
+    }
+
+    @Test
+    void 업로드_주소는_저장될_파일_위치이고_상위_경로는_거부() {
+        LocalStorageService service = service();
+
+        assertThat(service.presignPut("dev/pet-profile/1/a.jpg", "image/jpeg", 10, Duration.ofMinutes(5)))
+                .startsWith("file:")
+                .endsWith("/dev/pet-profile/1/a.jpg");
+        assertThatThrownBy(() -> service.presignPut("../a.jpg", "image/jpeg", 10, Duration.ofMinutes(5)))
                 .isInstanceOf(CustomException.class);
     }
 }

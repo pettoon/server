@@ -14,6 +14,9 @@ public enum CustomErrorCode {
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, 1001, "서버 내부에 오류가 있습니다."),
     INVALID_INPUT(BAD_REQUEST, 1002, "잘못된 입력값입니다."),
     STORAGE_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, 1003, "이미지 저장소 처리 중 오류가 발생했습니다."),
+    FILE_TYPE_NOT_ALLOWED(BAD_REQUEST, 1004, "허용되지 않는 파일 형식입니다."),
+    FILE_TOO_LARGE(BAD_REQUEST, 1005, "파일 크기가 너무 큽니다."),
+    INVALID_FILE_KEY(BAD_REQUEST, 1006, "올바르지 않은 파일 경로입니다."),
 
     // Auth (2xxx)
     INVALID_KAKAO_TOKEN(UNAUTHORIZED, 2001, "유효하지 않은 카카오 Access Token입니다."),

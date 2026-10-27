@@ -11,6 +11,7 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
 @Slf4j
 public class S3StorageService implements StorageService {
@@ -60,6 +61,26 @@ public class S3StorageService implements StorageService {
             return presigner.presignGetObject(request).url().toString();
         } catch (RuntimeException e) {
             log.error("S3 임시 주소 발급 실패 key={}", key, e);
+            throw new CustomException(CustomErrorCode.STORAGE_ERROR);
+        }
+    }
+
+    @Override
+    public String presignPut(String key, String contentType, long contentLength, Duration ttl) {
+        try {
+            PutObjectPresignRequest request = PutObjectPresignRequest.builder()
+                    .signatureDuration(ttl)
+                    .putObjectRequest(PutObjectRequest.builder()
+                            .bucket(bucket)
+                            .key(key)
+                            .contentType(contentType)
+                            .contentLength(contentLength)
+                            .build())
+                    .build();
+            return presigner.presignPutObject(request).url().toString();
+        } catch (RuntimeException e) {
+            // 주소 자체가 권한이므로 로그에는 key만 남긴다.
+            log.error("S3 업로드 주소 발급 실패 key={}", key, e);
             throw new CustomException(CustomErrorCode.STORAGE_ERROR);
         }
     }
