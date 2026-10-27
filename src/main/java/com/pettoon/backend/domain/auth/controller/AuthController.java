@@ -46,14 +46,16 @@ public class AuthController {
 
     @Operation(
             summary = "회원가입",
-            description = "카카오 계정 정보와 필수 약관 동의를 바탕으로 회원가입합니다."
+            description = "카카오 Access Token을 검증하고 필수 약관 동의 후 회원가입합니다."
     )
     @ApiResponse(responseCode = "200", description = "회원가입 성공")
     @PostMapping("/signup")
     public ResponseEntity<BaseResponse<TokenResponse>> signup(
-            @RequestBody SignupRequest request
+            @Valid @RequestBody SignupRequest request
     ) {
-        return notImplemented();
+        TokenResponse response = authService.signup(request);
+
+        return ResponseEntity.ok(BaseResponse.success(response));
     }
 
     @Operation(

@@ -63,4 +63,24 @@ public class User extends BaseEntity {
         this.refreshTokenHash = null;
         this.refreshTokenExpiresAt = null;
     }
+
+    public static User create(
+            Long kakaoId,
+            String nickname,
+            String email
+    ) {
+        User user = new User();
+
+        user.kakaoId = kakaoId;
+        user.nickname = nickname;
+        user.email = email;
+
+        LocalDateTime now = LocalDateTime.now();
+
+        user.ageAgreedAt = now;
+        user.termsAgreedAt = now;
+        user.privacyAgreedAt = now;
+
+        return user;
+    }
 }
