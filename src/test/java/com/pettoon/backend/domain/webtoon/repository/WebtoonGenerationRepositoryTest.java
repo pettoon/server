@@ -1,0 +1,61 @@
+package com.pettoon.backend.domain.webtoon.repository;
+
+import com.pettoon.backend.support.JdbcTestData;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import java.time.LocalDateTime;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+// local 프로파일(application-local.yaml)은 ddl-auto가 none이라, 인메모리 H2에 테이블이 생기도록 지정한다.
+@DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop")
+class WebtoonGenerationRepositoryTest {
+
+    private static final LocalDateTime FROM = LocalDateTime.of(2026, 10, 28, 0, 0);
+    private static final LocalDateTime TO = LocalDateTime.of(2026, 10, 29, 0, 0);
+
+    @Autowired
+    private WebtoonGenerationRepository repository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    private long userId;
+    private long otherUserId;
+
+    @BeforeEach
+    void setUp() {
+        JdbcTestData data = new JdbcTestData(jdbcTemplate);
+        data.ensureGenerationTable();
+
+        userId = data.insertUser(900000001L);
+        otherUserId = data.insertUser(900000002L);
+        long petId = data.insertPet(userId);
+        long otherPetId = data.insertPet(otherUserId);
+
+        data.insertGeneration(userId, petId, FROM);                           // 시작 시각 포함
+        data.insertGeneration(userId, petId, TO.minusSeconds(1));             // 끝 직전 포함
+        data.insertGeneration(userId, petId, TO);                             // 끝 시각은 제외
+        data.insertGeneration(userId, petId, FROM.minusSeconds(1));           // 시작 직전은 제외
+        data.insertGeneration(userId, petId, null);                           // AI 호출 전에 끝난 건은 제외
+        data.insertGeneration(otherUserId, otherPetId, FROM.plusHours(1));    // 남의 건은 제외
+    }
+
+    @Test
+    void 기간_안에_AI를_호출한_내_건수만_센다() {
+        assertThat(repository.countByUser_IdAndAiRequestedAtGreaterThanEqualAndAiRequestedAtLessThan(userId, FROM, TO))
+                .isEqualTo(2);
+        assertThat(repository.countByUser_IdAndAiRequestedAtGreaterThanEqualAndAiRequestedAtLessThan(
+                otherUserId, FROM, TO)).isEqualTo(1);
+    }
+
+    @Test
+    void 더_넓은_기간이면_경계_밖의_건도_센다() {
+        assertThat(repository.countByUser_IdAndAiRequestedAtGreaterThanEqualAndAiRequestedAtLessThan(
+                userId, FROM.minusDays(1), TO.plusDays(1))).isEqualTo(4);
+    }
+}

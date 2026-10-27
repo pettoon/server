@@ -37,7 +37,7 @@ SELECT u.id, p.id,
            'seed/generation-' || d.n || '/cut-1.png',
            'seed/generation-' || d.n || '/cut-2.png',
            'seed/generation-' || d.n || '/cut-3.png'),
-       now(), now(), now()
+       now() - d.n * interval '1 day', now(), now()  -- AI 호출 시각은 날짜별로 (모두 오늘이면 하루 한도 2회를 넘어 D-1이 429가 됨)
 FROM users u
 JOIN pets p ON p.user_id = u.id
 CROSS JOIN generate_series(0, 4) AS d(n)

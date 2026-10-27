@@ -39,6 +39,10 @@ pettoon:
     key-prefix: dev
     max-file-size-bytes: 10485760
     url-ttl-minutes: 5
+  # 만화 생성 한도 (D-6). 이미지 생성 API를 호출한 건 기준, 한국 시간으로 초기화
+  generation:
+    daily-limit: 2
+    monthly-limit: 20
 
 # JWT
 jwt:

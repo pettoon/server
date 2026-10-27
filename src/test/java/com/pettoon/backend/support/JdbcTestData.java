@@ -3,6 +3,7 @@ package com.pettoon.backend.support;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 /**
  * 저장소 테스트(@DataJpaTest, 인메모리 H2)용 테스트 데이터 입력 도구.
@@ -27,6 +28,17 @@ public class JdbcTestData {
                         + "user_id BIGINT NOT NULL, pet_id BIGINT NOT NULL, style VARCHAR(30) NOT NULL, "
                         + "source_image_urls JSON NOT NULL, status VARCHAR(20) NOT NULL, kind VARCHAR(20) NOT NULL, "
                         + "created_at TIMESTAMP NOT NULL, updated_at TIMESTAMP NOT NULL)");
+        jdbcTemplate.execute("ALTER TABLE webtoon_generations ADD COLUMN IF NOT EXISTS ai_requested_at TIMESTAMP");
+    }
+
+    /** 생성 건 하나를 넣는다. aiRequestedAt이 null이면 AI를 호출하기 전에 끝난 건이다. */
+    public void insertGeneration(long ownerId, long petId, LocalDateTime aiRequestedAt) {
+        jdbcTemplate.update(
+                "INSERT INTO webtoon_generations (user_id, pet_id, style, source_image_urls, status, kind, "
+                        + "ai_requested_at, created_at, updated_at) "
+                        + "VALUES (?, ?, 'LINE_ART', '[]' FORMAT JSON, 'SUCCEEDED', 'CREATE', "
+                        + "?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+                ownerId, petId, aiRequestedAt);
     }
 
     public long insertUser(long kakaoId) {
