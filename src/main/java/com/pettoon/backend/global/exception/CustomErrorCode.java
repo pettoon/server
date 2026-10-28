@@ -23,7 +23,9 @@ public enum CustomErrorCode {
     ACCESS_TOKEN_EXPIRED(UNAUTHORIZED, 2005, "Access Token이 만료되었습니다."),
     INVALID_REFRESH_TOKEN(UNAUTHORIZED, 2006, "유효하지 않은 Refresh Token입니다."),
     REFRESH_TOKEN_EXPIRED(UNAUTHORIZED, 2007, "Refresh Token이 만료되었습니다."),
-    TOKEN_MISSING(UNAUTHORIZED, 2008, "인증 토큰이 필요합니다.");
+    TOKEN_MISSING(UNAUTHORIZED, 2008, "인증 토큰이 필요합니다."),
+    REQUIRED_AGREEMENT_MISSING(BAD_REQUEST, 2009, "필수 약관에 모두 동의해야 합니다."),
+    ALREADY_REGISTERED_USER(CONFLICT, 2010, "이미 가입된 사용자입니다.");
 
     private final HttpStatus httpStatus;
     private final int code;
