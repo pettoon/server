@@ -1,7 +1,7 @@
+
 package com.pettoon.backend.domain.story.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-
 import java.util.List;
 
 @Schema(description = "스토리 수정 응답")
@@ -13,12 +13,12 @@ public record StoryUpdateResponse(
         @Schema(description = "웹툰 ID", example = "15")
         Long webtoonId,
 
-        @Schema(description = "웹툰 이미지 URL(임시 주소)",
+        @Schema(description = "웹툰 이미지 URL",
                 example = "https://example.com/webtoon.jpg")
         String imageUrl,
 
-        @Schema(description = "원본 사진 URL 목록(임시 주소)")
-        List<String> originalImageUrls,
+        @Schema(description = "원본 사진 URL 목록")
+        List<String> sourceImageUrls,
 
         @Schema(description = "스토리 내용",
                 example = "오늘은 새로운 웹툰으로 수정했어요!")

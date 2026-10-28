@@ -119,22 +119,6 @@ public class JdbcTestData {
         return jdbcTemplate.queryForObject("SELECT MAX(id) FROM stories", Long.class);
     }
 
-    public long insertStory(long ownerId, long webtoonId, String visibility) {
-        jdbcTemplate.update(
-                "INSERT INTO stories (user_id, webtoon_id, source_image_urls, visibility, "
-                        + "created_at, updated_at) "
-                        + "VALUES (?, ?, '[]' FORMAT JSON, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
-                ownerId, webtoonId, visibility);
-        return jdbcTemplate.queryForObject("SELECT MAX(id) FROM stories", Long.class);
-    }
-
-    public void insertFollow(long followerId, long followingId) {
-        jdbcTemplate.update(
-                "INSERT INTO follows (follower_id, following_id, created_at, updated_at) "
-                        + "VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
-                followerId, followingId);
-    }
-
     /** parentCommentId가 null이면 댓글, 있으면 그 댓글의 답글이다. */
     public long insertComment(long storyId, long userId, Long parentCommentId) {
         jdbcTemplate.update(

@@ -47,8 +47,7 @@ class WebtoonDeletionServiceTest {
         data = new JdbcTestData(jdbcTemplate);
         data.ensureGenerationTable();
         cleaner = mock(AfterCommitStorageCleaner.class);
-        service = new WebtoonDeletionService(entityManager,
-                new com.pettoon.backend.domain.story.service.StoryDeletionService(entityManager, cleaner), cleaner);
+        service = new WebtoonDeletionService(entityManager, cleaner);
 
         ownerId = data.insertUser(900000001L);
         commenterId = data.insertUser(900000002L);
