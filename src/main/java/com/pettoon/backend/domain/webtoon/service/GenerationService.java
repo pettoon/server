@@ -3,7 +3,6 @@ package com.pettoon.backend.domain.webtoon.service;
 import com.pettoon.backend.domain.file.dto.FilePurpose;
 import com.pettoon.backend.domain.file.service.FileService;
 import com.pettoon.backend.domain.pet.entity.Pet;
-import com.pettoon.backend.domain.pet.repository.PetRepository;
 import com.pettoon.backend.domain.user.entity.User;
 import com.pettoon.backend.domain.webtoon.dto.GenerationCreateRequest;
 import com.pettoon.backend.domain.webtoon.dto.GenerationCreateResponse;
@@ -16,6 +15,7 @@ import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
 import com.pettoon.backend.global.image.ImageProcessor;
 import com.pettoon.backend.global.storage.StorageService;
+import jakarta.persistence.EntityManager;
 import java.awt.image.BufferedImage;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -51,7 +51,7 @@ public class GenerationService {
 
     private final FileService fileService;
     private final StorageService storageService;
-    private final PetRepository petRepository;
+    private final EntityManager entityManager;
     private final WebtoonGenerationRepository generationRepository;
     private final GenerationQuotaService quotaService;
     private final GenerationQuotaProperties quotaProperties;
@@ -65,7 +65,7 @@ public class GenerationService {
 
     public GenerationService(FileService fileService,
                              StorageService storageService,
-                             PetRepository petRepository,
+                             EntityManager entityManager,
                              WebtoonGenerationRepository generationRepository,
                              GenerationQuotaService quotaService,
                              GenerationQuotaProperties quotaProperties,
@@ -77,7 +77,7 @@ public class GenerationService {
                              PlatformTransactionManager transactionManager) {
         this.fileService = fileService;
         this.storageService = storageService;
-        this.petRepository = petRepository;
+        this.entityManager = entityManager;
         this.generationRepository = generationRepository;
         this.quotaService = quotaService;
         this.quotaProperties = quotaProperties;
@@ -96,7 +96,7 @@ public class GenerationService {
         }
         keys.forEach(key -> fileService.requireOwnedKey(userId, FilePurpose.WEBTOON_SOURCE, key));
 
-        Pet pet = petRepository.findByUser_Id(userId)
+        Long petId = generationRepository.findPetIdByUserId(userId)
                 .orElseThrow(() -> new CustomException(CustomErrorCode.PET_REQUIRED));
 
         guard.checkRate(userId);
@@ -111,7 +111,7 @@ public class GenerationService {
             log.warn("모르는 그림체라 기본 그림체({})로 만듭니다. style={}", GenerationPrompt.DEFAULT_STYLE, style);
         }
 
-        Reservation reservation = reserve(userId, pet, story, style, keys);
+        Reservation reservation = reserve(userId, petId, story, style, keys);
 
         try {
             jobRunner.submit(new GenerationJobRunner.Job(
@@ -184,8 +184,9 @@ public class GenerationService {
      * 사용자 행을 잠근 채로 한도를 확인하고 생성 건을 저장한다. 같은 사용자가 동시에 요청해도 한도를 넘지 않는다.
      * 월 한도를 먼저 확인한다.
      */
-    private Reservation reserve(Long userId, Pet pet, String story, String style, List<String> keys) {
+    private Reservation reserve(Long userId, Long petId, String story, String style, List<String> keys) {
         return transaction.execute(status -> {
+            Pet pet = entityManager.getReference(Pet.class, petId);
             User user = generationRepository.findUserForUpdate(userId)
                     .orElseThrow(() -> new CustomException(CustomErrorCode.INVALID_INPUT));
 

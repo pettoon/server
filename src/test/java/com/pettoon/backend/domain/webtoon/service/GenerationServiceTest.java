@@ -3,7 +3,6 @@ package com.pettoon.backend.domain.webtoon.service;
 import com.pettoon.backend.domain.file.dto.FilePurpose;
 import com.pettoon.backend.domain.file.service.FileService;
 import com.pettoon.backend.domain.pet.entity.Pet;
-import com.pettoon.backend.domain.pet.repository.PetRepository;
 import com.pettoon.backend.domain.user.entity.User;
 import com.pettoon.backend.domain.webtoon.dto.GenerationCreateRequest;
 import com.pettoon.backend.domain.webtoon.dto.GenerationCreateResponse;
@@ -16,6 +15,7 @@ import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
 import com.pettoon.backend.global.image.ImageProcessor;
 import com.pettoon.backend.global.storage.StorageService;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -58,7 +58,7 @@ class GenerationServiceTest {
 
     @Mock private FileService fileService;
     @Mock private StorageService storageService;
-    @Mock private PetRepository petRepository;
+    @Mock private EntityManager entityManager;
     @Mock private WebtoonGenerationRepository generationRepository;
     @Mock private GenerationQuotaService quotaService;
     @Mock private GenerationGuard guard;
@@ -75,11 +75,12 @@ class GenerationServiceTest {
     void setUp() {
         pet = mock(Pet.class);
         user = mock(User.class);
+        lenient().when(entityManager.getReference(Pet.class, 10L)).thenReturn(pet);
         lenient().when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
 
         // 2026-10-28 14:30 KST
         Clock clock = Clock.fixed(Instant.parse("2026-10-28T05:30:00Z"), ZoneId.of("Asia/Seoul"));
-        service = new GenerationService(fileService, storageService, petRepository, generationRepository,
+        service = new GenerationService(fileService, storageService, entityManager, generationRepository,
                 quotaService, new GenerationQuotaProperties(2, 20, 10000, 25, 10), guard, imageProcessor,
                 animalClassifier, jobRunner, clock, transactionManager);
     }
@@ -90,7 +91,7 @@ class GenerationServiceTest {
 
     /** 요청이 사진 준비와 판별 단계까지 갈 수 있게 필요한 가짜 동작을 만든다. */
     private void stubUntilClassify(List<PhotoCategory> categories) {
-        when(petRepository.findByUser_Id(USER_ID)).thenReturn(java.util.Optional.of(pet));
+        when(generationRepository.findPetIdByUserId(USER_ID)).thenReturn(java.util.Optional.of(10L));
         when(storageService.exists(any())).thenReturn(true);
         when(storageService.get(any())).thenReturn(new byte[] {9});
         BufferedImage square = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
@@ -217,7 +218,7 @@ class GenerationServiceTest {
 
     @Test
     void 반려동물이_없으면_404이고_호출_제한도_세지_않는다() {
-        when(petRepository.findByUser_Id(USER_ID)).thenReturn(java.util.Optional.empty());
+        when(generationRepository.findPetIdByUserId(USER_ID)).thenReturn(java.util.Optional.empty());
 
         assertThatThrownBy(() -> service.create(USER_ID, request("LINE_ART", null, KEYS)))
                 .isInstanceOfSatisfying(CustomException.class, e ->
@@ -234,7 +235,7 @@ class GenerationServiceTest {
                 .isInstanceOfSatisfying(CustomException.class, e ->
                         assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.INVALID_INPUT));
 
-        verifyNoInteractions(petRepository);
+        verifyNoInteractions(generationRepository);
     }
 
     @Test
@@ -251,7 +252,7 @@ class GenerationServiceTest {
 
     @Test
     void 업로드되지_않은_사진이_있으면_400이고_판별을_부르지_않는다() {
-        when(petRepository.findByUser_Id(USER_ID)).thenReturn(java.util.Optional.of(pet));
+        when(generationRepository.findPetIdByUserId(USER_ID)).thenReturn(java.util.Optional.of(10L));
         when(storageService.exists(KEYS.get(0))).thenReturn(true);
         when(storageService.exists(KEYS.get(1))).thenReturn(false);
 
@@ -264,7 +265,7 @@ class GenerationServiceTest {
 
     @Test
     void 호출_제한에_걸리면_사진을_읽지_않고_그대로_돌려준다() {
-        when(petRepository.findByUser_Id(USER_ID)).thenReturn(java.util.Optional.of(pet));
+        when(generationRepository.findPetIdByUserId(USER_ID)).thenReturn(java.util.Optional.of(10L));
         doThrow(new CustomException(CustomErrorCode.RATE_LIMITED)).when(guard).checkRate(USER_ID);   // 같은 인자라 엄격 스텁 문제 없음
 
         assertThatThrownBy(() -> service.create(USER_ID, request("LINE_ART", null, KEYS)))

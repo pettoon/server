@@ -59,6 +59,12 @@ class WebtoonGenerationRepositoryTest {
     }
 
     @Test
+    void 반려동물은_ID만_읽는다() {
+        assertThat(repository.findPetIdByUserId(userId)).isPresent();
+        assertThat(repository.findPetIdByUserId(999_999L)).isEmpty();
+    }
+
+    @Test
     void 사용자_행을_잠그고_가져온다() {
         assertThat(repository.findUserForUpdate(userId)).isPresent();
         assertThat(repository.findUserForUpdate(999_999L)).isEmpty();

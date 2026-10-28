@@ -29,6 +29,13 @@ public interface WebtoonGenerationRepository extends JpaRepository<WebtoonGenera
     @Query("select u from User u where u.id = :userId")
     Optional<User> findUserForUpdate(@Param("userId") Long userId);
 
+    /**
+     * 사용자의 반려동물 ID. 사용자당 1마리다. 반려동물 정보(컬럼)는 다른 API에서 바뀔 수 있어서
+     * 만화 생성은 ID만 읽는다.
+     */
+    @Query("select p.id from Pet p where p.user.id = :userId")
+    Optional<Long> findPetIdByUserId(@Param("userId") Long userId);
+
     /** 오래 PROCESSING으로 남은 건. 서버가 재시작되어 작업이 사라진 경우다. */
     List<WebtoonGeneration> findByStatusAndCreatedAtBefore(String status, LocalDateTime before);
 }
