@@ -84,6 +84,15 @@ class WebtoonRepositoryTest {
     }
 
     @Test
+    void 생성_건으로_저장한_만화를_찾는다() {
+        Long generationId = jdbcTemplate.queryForObject(
+                "SELECT generation_id FROM webtoons WHERE id = ?", Long.class, webtoonOct1);
+
+        assertThat(webtoonRepository.findByGeneration_Id(generationId)).get().extracting("id").isEqualTo(webtoonOct1);
+        assertThat(webtoonRepository.findByGeneration_Id(999_999L)).isEmpty();
+    }
+
+    @Test
     void 사용자와_날짜로_만화를_찾는다() {
         assertThat(webtoonRepository.findByUser_IdAndRecordDate(userId, OCT_15)).isPresent();
         assertThat(webtoonRepository.findByUser_IdAndRecordDate(userId, OCT_20)).isEmpty();

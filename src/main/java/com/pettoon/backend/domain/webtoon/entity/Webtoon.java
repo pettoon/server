@@ -70,6 +70,11 @@ public class Webtoon extends BaseEntity {
         return webtoon;
     }
 
+    /** 컷 수정(E-2)에서 수정 후를 골랐을 때 합성 이미지를 바꾼다. */
+    public void changeImage(String imageKey) {
+        this.imageUrl = imageKey;
+    }
+
     public void updateContent(String content) {
         this.content = content;
     }

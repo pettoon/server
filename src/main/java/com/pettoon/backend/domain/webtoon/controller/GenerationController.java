@@ -5,6 +5,9 @@ import com.pettoon.backend.domain.webtoon.dto.GenerationCreateResponse;
 import com.pettoon.backend.domain.webtoon.dto.GenerationDetailResponse;
 import com.pettoon.backend.domain.webtoon.dto.GenerationStatusResponse;
 import com.pettoon.backend.domain.webtoon.dto.RevisionCreateRequest;
+import com.pettoon.backend.domain.webtoon.dto.RevisionSelectRequest;
+import com.pettoon.backend.domain.webtoon.dto.RevisionSelectResponse;
+import com.pettoon.backend.domain.webtoon.service.RevisionSelectService;
 import com.pettoon.backend.domain.webtoon.service.GenerationCancelService;
 import com.pettoon.backend.domain.webtoon.service.RevisionService;
 import com.pettoon.backend.domain.webtoon.service.GenerationQueryService;
@@ -39,6 +42,27 @@ public class GenerationController {
     private final GenerationQueryService generationQueryService;
     private final GenerationCancelService generationCancelService;
     private final RevisionService revisionService;
+    private final RevisionSelectService revisionSelectService;
+
+    @Operation(
+            summary = "수정 결과 선택",
+            description = "수정(E-1) 결과를 보고 사용할 이미지를 정합니다. use=AFTER(수정 후)이면 원래 생성 건의 결과를 수정본으로 "
+                    + "바꾸고(이미 저장된 만화면 만화 이미지도), BEFORE(수정 전)이면 수정본을 버립니다. 한 번 정하면 "
+                    + "되돌릴 수 없고, 같은 선택을 다시 보내면 그대로 성공합니다. 응답의 generationId는 원래 생성 건이고, "
+                    + "저장 전(만화 만들기 중)이면 이어서 이 ID로 일기 저장(D-4)을 하며 webtoon은 null입니다. "
+                    + "경로의 ID는 수정 건의 generationId입니다."
+    )
+    @ApiResponse(responseCode = "200", description = "선택 반영됨")
+    @ApiResponse(responseCode = "404", description = "내 수정 건이 아님 (4011)")
+    @ApiResponse(responseCode = "409", description = "수정이 아직 끝나지 않음(4013), 이미 반대로 선택함(4019)")
+    @PostMapping("/{revisionId}/select")
+    public ResponseEntity<BaseResponse<RevisionSelectResponse>> selectRevision(
+            @AuthenticationPrincipal Long userId,
+            @PathVariable Long revisionId,
+            @Valid @RequestBody RevisionSelectRequest request
+    ) {
+        return ResponseEntity.ok(BaseResponse.success(revisionSelectService.select(userId, revisionId, request.use())));
+    }
 
     @Operation(
             summary = "만화 컷 수정 요청",

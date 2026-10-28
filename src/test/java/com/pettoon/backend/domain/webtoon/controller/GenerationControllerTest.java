@@ -5,6 +5,9 @@ import com.pettoon.backend.domain.webtoon.dto.GenerationDetailResponse;
 import com.pettoon.backend.domain.webtoon.dto.GenerationStatusResponse;
 import com.pettoon.backend.domain.webtoon.dto.RevisionType;
 import com.pettoon.backend.domain.webtoon.service.GenerationCancelService;
+import com.pettoon.backend.domain.webtoon.dto.RevisionChoice;
+import com.pettoon.backend.domain.webtoon.dto.RevisionSelectResponse;
+import com.pettoon.backend.domain.webtoon.service.RevisionSelectService;
 import com.pettoon.backend.domain.webtoon.service.RevisionService;
 import com.pettoon.backend.domain.webtoon.service.GenerationQueryService;
 import com.pettoon.backend.domain.webtoon.service.GenerationService;
@@ -54,6 +57,9 @@ class GenerationControllerTest {
 
     @Mock
     private RevisionService revisionService;
+
+    @Mock
+    private RevisionSelectService revisionSelectService;
 
     @InjectMocks
     private GenerationController controller;
@@ -155,6 +161,36 @@ class GenerationControllerTest {
                         .content("{\"revisionType\":\"COMPLETED_RESULT\",\"cutIndex\":1,\"prompt\":\"x\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value(4017));
+    }
+
+    @Test
+    void 수정_결과를_선택하면_원래_생성_건과_선택을_돌려준다() throws Exception {
+        when(revisionSelectService.select(USER_ID, 55L, RevisionChoice.AFTER))
+                .thenReturn(new RevisionSelectResponse(6L, RevisionChoice.AFTER, null));
+
+        mockMvc.perform(post("/api/webtoon-generations/55/select").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"use\":\"AFTER\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.generationId").value(6))
+                .andExpect(jsonPath("$.data.use").value("AFTER"))
+                .andExpect(jsonPath("$.data.webtoon").doesNotExist());
+    }
+
+    @Test
+    void 선택_요청이_잘못되면_400이고_반대_선택은_409이다() throws Exception {
+        for (String body : new String[] {"{}", "{\"use\":\"NOPE\"}", "{\"use\":null}"}) {
+            mockMvc.perform(post("/api/webtoon-generations/55/select").contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(revisionSelectService);
+
+        when(revisionSelectService.select(USER_ID, 55L, RevisionChoice.BEFORE))
+                .thenThrow(new CustomException(CustomErrorCode.REVISION_ALREADY_SELECTED));
+        mockMvc.perform(post("/api/webtoon-generations/55/select").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"use\":\"BEFORE\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(4019));
     }
 
     @Test

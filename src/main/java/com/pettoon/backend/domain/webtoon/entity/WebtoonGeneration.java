@@ -122,6 +122,12 @@ public class WebtoonGeneration extends BaseEntity {
         return revision;
     }
 
+    /** 컷 수정(E-2)에서 수정 후를 골랐을 때, 이 생성 건의 결과를 수정본의 합성 이미지와 컷으로 바꾼다. */
+    public void replaceResult(String mergedKey, List<String> cutKeys) {
+        this.resultImageUrl = mergedKey;
+        this.resultCutImageUrls = new java.util.ArrayList<>(cutKeys);
+    }
+
     public boolean isRevision() {
         return KIND_REVISION.equals(kind);
     }

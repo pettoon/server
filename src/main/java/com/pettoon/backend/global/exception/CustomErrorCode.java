@@ -54,6 +54,7 @@ public enum CustomErrorCode {
     INVALID_TAG(BAD_REQUEST, 4016, "사용할 수 없는 태그가 있어요."),
     REVISION_ALREADY_USED(CONFLICT, 4017, "이 만화는 이미 한 번 수정했어요. 수정은 한 번만 가능해요."),
     REVISION_NOT_ALLOWED(CONFLICT, 4018, "수정한 결과는 다시 수정할 수 없어요."),
+    REVISION_ALREADY_SELECTED(CONFLICT, 4019, "이미 선택을 마친 수정이에요."),
 
     // Album (5xxx)
     ALBUM_NOT_FOUND(NOT_FOUND, 5001, "앨범을 찾을 수 없습니다.");
