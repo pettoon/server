@@ -57,8 +57,10 @@ public class JdbcTestData {
 
     public long insertPet(long ownerId) {
         jdbcTemplate.update(
-                "INSERT INTO pets (user_id, name, species, gender, created_at, updated_at) "
-                        + "VALUES (?, '코코', 'DOG', 'MALE', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+                "INSERT INTO pets (user_id, name, species, gender, birth_date, profile_image_key, "
+                        + "created_at, updated_at) "
+                        + "VALUES (?, '코코', 'DOG', 'MALE', DATE '2020-01-01', 'dev/pet-profile/test.png', "
+                        + "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
                 ownerId);
         return jdbcTemplate.queryForObject("SELECT id FROM pets WHERE user_id = ?", Long.class, ownerId);
     }

@@ -33,8 +33,7 @@ public enum CustomErrorCode {
     // Pet/User (3xxx)
     ALREADY_REGISTERED_PET(HttpStatus.CONFLICT, 3001, "이미 등록된 반려동물이 있습니다."),
     PET_NOT_FOUND(HttpStatus.NOT_FOUND, 3002, "반려동물을 찾을 수 없습니다."),
-    INVALID_PET_BREED(HttpStatus.BAD_REQUEST, 3003, "반려동물 종류에 맞지 않는 품종입니다.");
-    ALREADY_REGISTERED_USER(CONFLICT, 2010, "이미 가입된 사용자입니다."),
+    INVALID_PET_BREED(HttpStatus.BAD_REQUEST, 3003, "반려동물 종류에 맞지 않는 품종입니다."),
 
     // Webtoon (4xxx)
     WEBTOON_NOT_FOUND(NOT_FOUND, 4001, "만화를 찾을 수 없습니다."),
