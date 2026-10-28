@@ -2,6 +2,7 @@ package com.pettoon.backend.domain.pet.service;
 
 import com.pettoon.backend.domain.pet.dto.PetCreateRequest;
 import com.pettoon.backend.domain.pet.dto.PetCreateResponse;
+import com.pettoon.backend.domain.pet.dto.PetDetailResponse;
 import com.pettoon.backend.domain.pet.entity.Pet;
 import com.pettoon.backend.domain.pet.entity.PetSpecies;
 import com.pettoon.backend.domain.pet.repository.PetRepository;
@@ -17,6 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.time.LocalDate;
+import java.time.Period;
 import java.util.Set;
 import java.util.UUID;
 
@@ -109,6 +112,38 @@ public class PetService {
             }
             throw e;
         }
+    }
+
+    @Transactional(readOnly = true)
+    public PetDetailResponse getMyPet(Long userId) {
+
+        // 1. 로그인한 사용자의 반려동물 조회
+        Pet pet = petRepository.findByUserId(userId)
+                .orElseThrow(() -> new CustomException(
+                        CustomErrorCode.PET_NOT_FOUND
+                ));
+
+        // 2. 생년월일을 기준으로 만 나이 계산
+        int age = Period.between(
+                pet.getBirthDate(),
+                LocalDate.now()
+        ).getYears();
+
+        // 3. 프로필 이미지 조회 URL 생성
+        String profileImageUrl =
+                storageService.presignGet(pet.getProfileImageKey());
+
+        // 4. 응답 DTO 반환
+        return new PetDetailResponse(
+                pet.getId(),
+                pet.getName(),
+                pet.getGender().name(),
+                age,
+                pet.getBirthDate().toString(),
+                pet.getSpecies().name(),
+                pet.getBreed(),
+                profileImageUrl
+        );
     }
 
     private void validateProfileImage(MultipartFile image) {

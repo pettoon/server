@@ -3,12 +3,14 @@ package com.pettoon.backend.domain.pet.service;
 
 import com.pettoon.backend.domain.pet.dto.PetCreateRequest;
 import com.pettoon.backend.domain.pet.dto.PetCreateResponse;
+import com.pettoon.backend.domain.pet.dto.PetDetailResponse;
 import com.pettoon.backend.domain.pet.entity.Pet;
 import com.pettoon.backend.domain.pet.entity.PetGender;
 import com.pettoon.backend.domain.pet.entity.PetSpecies;
 import com.pettoon.backend.domain.pet.repository.PetRepository;
 import com.pettoon.backend.domain.user.entity.User;
 import com.pettoon.backend.domain.user.repository.UserRepository;
+import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
 import com.pettoon.backend.global.storage.StorageService;
 
@@ -459,5 +461,93 @@ class PetServiceTest {
 
         verify(petRepository, never())
                 .saveAndFlush(any(Pet.class));
+    }
+    @Test
+    void 내_반려동물_조회에_성공한다() {
+        // given
+        Pet pet = mock(Pet.class);
+        LocalDate birthDate = LocalDate.of(2023, 5, 15);
+
+        when(petRepository.findByUserId(USER_ID))
+                .thenReturn(Optional.of(pet));
+
+        when(pet.getId()).thenReturn(2L);
+        when(pet.getName()).thenReturn("초코");
+        when(pet.getGender()).thenReturn(PetGender.MALE);
+        when(pet.getBirthDate()).thenReturn(birthDate);
+        when(pet.getSpecies()).thenReturn(PetSpecies.DOG);
+        when(pet.getBreed()).thenReturn("말티즈");
+        when(pet.getProfileImageKey()).thenReturn("pets/choco.jpg");
+
+        when(storageService.presignGet("pets/choco.jpg"))
+                .thenReturn("https://example.com/choco.jpg");
+
+        // when
+        PetDetailResponse response = petService.getMyPet(USER_ID);
+
+        // then
+        assertThat(response.petId()).isEqualTo(2L);
+        assertThat(response.name()).isEqualTo("초코");
+        assertThat(response.gender()).isEqualTo("MALE");
+        assertThat(response.age()).isEqualTo(
+                java.time.Period.between(birthDate, LocalDate.now()).getYears()
+        );
+        assertThat(response.birthDate()).isEqualTo("2023-05-15");
+        assertThat(response.species()).isEqualTo("DOG");
+        assertThat(response.breed()).isEqualTo("말티즈");
+        assertThat(response.profileImageUrl())
+                .isEqualTo("https://example.com/choco.jpg");
+    }
+
+    @Test
+    void 등록된_반려동물이_없으면_조회에_실패한다() {
+        // given
+        when(petRepository.findByUserId(USER_ID))
+                .thenReturn(Optional.empty());
+
+        // when & then
+        assertThatThrownBy(() -> petService.getMyPet(USER_ID))
+                .isInstanceOf(CustomException.class)
+                .satisfies(exception -> {
+                    CustomException customException = (CustomException) exception;
+                    assertThat(customException.getCustomErrorCode())
+                            .isEqualTo(CustomErrorCode.PET_NOT_FOUND);
+                });
+
+        verifyNoInteractions(storageService);
+    }
+
+    @Test
+    void 반려동물_조회시_저장된_이미지_Key로_URL을_생성한다() {
+        // given
+        Pet pet = mock(Pet.class);
+        String imageKey = "pets/test-image.jpg";
+
+        when(petRepository.findByUserId(USER_ID))
+                .thenReturn(Optional.of(pet));
+
+        when(pet.getBirthDate())
+                .thenReturn(LocalDate.of(2023, 5, 15));
+        when(pet.getGender()).thenReturn(PetGender.MALE);
+        when(pet.getSpecies()).thenReturn(PetSpecies.DOG);
+        when(pet.getProfileImageKey()).thenReturn(imageKey);
+
+        when(storageService.presignGet(imageKey))
+                .thenReturn("https://example.com/test-image.jpg");
+
+        // when
+        PetDetailResponse response = petService.getMyPet(USER_ID);
+
+        // then
+        verify(storageService).presignGet(imageKey);
+
+        assertThat(response.profileImageUrl())
+                .isEqualTo("https://example.com/test-image.jpg");
+
+        verify(storageService, never()).put(
+                anyString(),
+                any(byte[].class),
+                anyString()
+        );
     }
 }
