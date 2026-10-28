@@ -82,7 +82,7 @@
 | A-3 | `POST /auth/logout` | 로그아웃 | - | - | 없음 | 보류. 계정 관리는 추후 결정 |
 | A-4 | `GET /users/me` | 앱 시작 분기, 홈 인사말(`안녕하세요, 코코님`) | - | `id`, `nickname`, `termsAgreed`, `hasPet`, `petName?` | users, pets(존재 여부) | 가능. 최종 UI 홈의 인사말 `코코님`은 마이페이지의 반려동물 이름(`코코`)과 같아서 **반려동물 이름으로 보임**(확인 필요). 알림 설정은 K-1로 분리 |
 | A-5 | `POST /users/me/terms-agreement` | 약관 동의 후 다음 | - | - | - | **폐기 (2026-10-28)**. 신규 회원은 가입 전이라 토큰이 없어서 `/users/me/*`를 호출할 수 없음. 약관 동의는 가입 요청에 포함(A-7) |
-| A-4 | `GET /users/me` | 앱 시작 분기, 홈 인사말(`안녕하세요, 코코님`) | - | `id`, `nickname`, `termsAgreed`, `hasPet` | users, pets(존재 여부) | 가능. 홈 인사말의 이름은 카카오에서 가져온 사용자 닉네임임(2026-10-27 답변. 최종 UI의 `코코`는 샘플 이름). 알림 설정은 K-1로 분리 |
+| A-4 | `GET /users/me` | 앱 시작 분기, 홈 인사말(`안녕하세요, 코코님`) | - | `id`, `nickname`, `termsAgreed`, `hasPet` | users, pets(존재 여부) | 가능. 홈 인사말의 이름은 카카오에서 가져온 사용자 닉네임임(2026-10-27 답변. 최종 UI의 `코코`는 샘플 이름). 알림 설정은 K-1로 분리. **구현됨(2026-10-28)**: `GET /api/users/me`(`UserMeController`). `termsAgreed`는 이용약관·개인정보·만 14세 동의 시각이 셋 다 있을 때만 `true`, `hasPet`은 반려동물 행 존재 여부. 토큰은 유효한데 사용자가 없으면 `401`(2004). 개발 DB의 시드 사용자는 동의 시각이 없어 `termsAgreed=false` |
 | A-5 | `POST /users/me/terms-agreement` | 약관 동의 후 다음 | `ageOver14`, `serviceTerms`, `privacyPolicy` (모두 true) | `termsAgreedAt`, `privacyAgreedAt` | users | 보완. 만 14세 확인을 저장할 컬럼 없음 |
 | A-6 | `PATCH /users/me/nickname` | 닉네임 수정 | `nickname`(최대 50자) | `nickname` | users | 보류. 카카오 닉네임을 쓰기로 해서 이름 입력 폼이 필요 없고, 닉네임을 바꾸는 화면도 디자인에 없음 |
 | A-7 | `POST /auth/signup` | 약관 동의 후 회원가입 (A-5 대체) | 카카오 `accessToken`, `ageAgreed`, `termsAgreed`, `privacyAgreed` (모두 true) | `accessToken`, `refreshToken` | users | **구현됨** (develop, #13). A-1 응답이 신규 회원(코드의 `registered=false`)이면 약관 화면을 거쳐 이 API를 호출. 동의 3종이 모두 true일 때만 가입시키고 아니면 `400`(`REQUIRED_AGREEMENT_MISSING`, 2009). 이미 가입한 카카오 계정이면 `409`(`ALREADY_REGISTERED_USER`, 2010). 토큰 없이 호출하도록 `permitAll`에 `/api/auth/signup` 등록됨 |
@@ -614,3 +614,15 @@ W-03의 `다음`(Draft의 `만화 확정`)은 화면 이동만 있고 서버 상
 | 1 | 홈·캘린더 (**구현됨, 2026-10-28**) | C-2 → C-1 → F-1 → F-3 | C-1은 `content`, `monthCount`, `totalCount` 포함. F-1은 `albumIds`, `linkedStoryCount` 포함. F-3은 일기 문구만 수정 |
 | 2 | 앨범 (**구현됨, 2026-10-28**) | F-2 → G-1 → G-3 → G-2 → G-6 → G-4 → G-5 | 최종 UI 화면이 없어 Draft 기준. G-1의 즐겨찾기 조회가 F-2 뒤에 오도록 함. 앨범 삭제는 연결만 지우고 만화는 남김 |
 | 3 | 만화 생성 (**구현됨, 2026-10-28**: B-2, D-6, D-1, D-2, D-3, D-4, F-4, E-1, E-2) | B-2 → D-6 → D-1 → D-2 → D-3 → D-4 → F-4 → E-1 → E-2 | 선행: 이미지 파이프라인, `OPENAI_API_KEY`(서버 환경변수로만 설정하고 채팅·파일·커밋에 넣지 않음), 업로드용 주소(B-2 구현 완료. 버킷 `pettoon-dev-images`와 EC2 IAM 역할은 AWS에서 확인 필요, 가이드 9장), 테스트용 `pets` 행. D-4(교체)와 F-4(삭제)는 같은 삭제 서비스(스토리·S3·트랜잭션)를 공유. E-2는 4장 15번을 DB 변경 없이 풀어 구현함 |
+
+### 6-3. 구현 현황 메모 (2026-10-28)
+
+컨트롤러 파일이 있어도 **Swagger 명세용 뼈대**(`notImplemented()`로 응답)인 것이 있습니다. 서비스가 없는 영역은 아직 구현되지 않은 것으로 보세요.
+
+| 영역 | 상태 |
+|---|---|
+| 인증(A-1~A-3, A-7), 공통코드(L-1), 홈·캘린더·상세·즐겨찾기(C, F), 앨범(G), 만화 생성(B-2, D, E), 반려동물 등록·조회·수정(B-3~B-5), 내 정보(A-4) | 구현됨 |
+| 사용자(`UserController`): 활동 통계, 닉네임 검색, 프로필, 소개글, 내 스토리·웹툰·사진, 팔로워·팔로잉, 회원 탈퇴 | 뼈대만 있음 (J-1~J-4, H-3, H-9, K-2) |
+| 스토리(`StoryController`, `StoryCommentLikeController`): 작성·수정·삭제, 피드, 좋아요, 댓글, 댓글 좋아요 | 뼈대만 있음 (H-1, H-5~H-8, I-1, I-2) |
+| 반려동물 팔로우(`PetController`의 follow) | 뼈대만 있음 (H-4) |
+| 탐색(H-2), 알림 설정(K-1), 알림 센터(M-1), 푸시 토큰(M-2), 앱 버전(K-4) | 컨트롤러 없음 |
