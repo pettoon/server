@@ -48,6 +48,10 @@ public enum CustomErrorCode {
     AI_SERVICE_ERROR(BAD_GATEWAY, 4010, "사진을 확인하지 못했어요. 잠시 후 다시 시도해주세요."),
     GENERATION_NOT_FOUND(NOT_FOUND, 4011, "만화 생성 내역을 찾을 수 없습니다."),
     GENERATION_NOT_CANCELABLE(CONFLICT, 4012, "이미 끝난 생성은 중단할 수 없어요."),
+    GENERATION_NOT_READY(CONFLICT, 4013, "아직 완성되지 않은 만화예요."),
+    WEBTOON_ALREADY_SAVED(CONFLICT, 4014, "이미 저장한 만화예요."),
+    WEBTOON_ALREADY_EXISTS(CONFLICT, 4015, "같은 날짜에 이미 만화가 있어요."),
+    INVALID_TAG(BAD_REQUEST, 4016, "사용할 수 없는 태그가 있어요."),
 
     // Album (5xxx)
     ALBUM_NOT_FOUND(NOT_FOUND, 5001, "앨범을 찾을 수 없습니다.");

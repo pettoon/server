@@ -9,6 +9,8 @@ import com.pettoon.backend.domain.webtoon.dto.WebtoonByDateResponse;
 import com.pettoon.backend.domain.webtoon.dto.WebtoonCalendarResponse;
 import com.pettoon.backend.domain.webtoon.dto.WebtoonDetailResponse;
 import com.pettoon.backend.domain.webtoon.dto.WebtoonItemResponse;
+import com.pettoon.backend.domain.webtoon.dto.WebtoonSaveResponse;
+import com.pettoon.backend.domain.webtoon.service.WebtoonSaveService;
 import com.pettoon.backend.domain.webtoon.service.WebtoonService;
 import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
@@ -37,6 +39,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -48,6 +51,9 @@ class WebtoonControllerTest {
 
     @Mock
     private WebtoonService webtoonService;
+
+    @Mock
+    private WebtoonSaveService webtoonSaveService;
 
     @InjectMocks
     private WebtoonController webtoonController;
@@ -69,6 +75,52 @@ class WebtoonControllerTest {
     @AfterEach
     void tearDown() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void 일기를_저장하면_만화를_돌려준다() throws Exception {
+        when(webtoonSaveService.save(org.mockito.ArgumentMatchers.eq(USER_ID), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new WebtoonSaveResponse(31L, 6L, "https://signed/m", "오늘", List.of("HAPPY"),
+                        LocalDate.of(2026, 10, 28), false));
+
+        mockMvc.perform(post("/api/webtoons").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"generationId\":6,\"content\":\"오늘\",\"tags\":[\"HAPPY\"],\"replaceExisting\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(31))
+                .andExpect(jsonPath("$.data.generationId").value(6))
+                .andExpect(jsonPath("$.data.hashtags[0]").value("HAPPY"))
+                .andExpect(jsonPath("$.data.recordDate").value("2026-10-28"))
+                .andExpect(jsonPath("$.data.isFavorite").value(false));
+    }
+
+    @Test
+    void 일기_저장_요청이_잘못되면_400이다() throws Exception {
+        String[] bodies = {
+                "{}",
+                "{\"content\":\"글\"}",
+                "{\"generationId\":6,\"content\":\"" + "가".repeat(101) + "\"}",
+                "{\"generationId\":6,\"tags\":[\"\"]}",
+                "{\"generationId\":6,\"tags\":[" + "\"T\",".repeat(20) + "\"T\"]}",
+        };
+        for (String body : bodies) {
+            mockMvc.perform(post("/api/webtoons").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(webtoonSaveService);
+    }
+
+    @Test
+    void 같은_날짜의_만화가_있으면_409와_연결된_스토리_수를_돌려준다() throws Exception {
+        when(webtoonSaveService.save(org.mockito.ArgumentMatchers.eq(USER_ID), org.mockito.ArgumentMatchers.any()))
+                .thenThrow(new CustomException(CustomErrorCode.WEBTOON_ALREADY_EXISTS,
+                        java.util.Map.of("recordDate", "2026-10-28", "linkedStoryCount", 2)));
+
+        mockMvc.perform(post("/api/webtoons").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"generationId\":6}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(4015))
+                .andExpect(jsonPath("$.data.linkedStoryCount").value(2))
+                .andExpect(jsonPath("$.data.recordDate").value("2026-10-28"));
     }
 
     @Test

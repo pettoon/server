@@ -57,6 +57,19 @@ public class Webtoon extends BaseEntity {
     @Column(name = "is_favorite", nullable = false)
     private boolean isFavorite = false;
 
+    /** 일기 저장(D-4). 이미지는 생성 결과의 합성 원본(S3 키)을 쓰고, 기록 날짜는 생성 건의 날짜를 그대로 쓴다. */
+    public static Webtoon create(WebtoonGeneration generation, User user, String imageKey, String content,
+                                 List<String> hashtags, LocalDate recordDate) {
+        Webtoon webtoon = new Webtoon();
+        webtoon.generation = generation;
+        webtoon.user = user;
+        webtoon.imageUrl = imageKey;
+        webtoon.content = content;
+        webtoon.hashtags = new ArrayList<>(hashtags);
+        webtoon.recordDate = recordDate;
+        return webtoon;
+    }
+
     public void updateContent(String content) {
         this.content = content;
     }

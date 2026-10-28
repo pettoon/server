@@ -17,6 +17,9 @@ public interface WebtoonRepository extends JpaRepository<Webtoon, Long> {
 
     Optional<Webtoon> findByUser_IdAndRecordDate(Long userId, LocalDate recordDate);
 
+    /** 이 생성 건으로 이미 일기를 저장했는지 */
+    boolean existsByGeneration_Id(Long generationId);
+
     List<Webtoon> findByUser_IdAndRecordDateBetweenOrderByRecordDateAsc(
             Long userId, LocalDate from, LocalDate to
     );

@@ -115,6 +115,16 @@ public class WebtoonGeneration extends BaseEntity {
         this.errorMessage = errorMessage;
     }
 
+    /**
+     * 만화를 지울 때 S3에서 파일도 지우므로, 이 행(한도 집계용으로 남김)이 지운 파일을 가리키지 않게 비운다.
+     * source_image_urls는 NOT NULL이라 빈 목록으로 둔다.
+     */
+    public void clearFiles() {
+        this.resultImageUrl = null;
+        this.resultCutImageUrls = null;
+        this.sourceImageUrls = new java.util.ArrayList<>();
+    }
+
     public boolean isCanceled() {
         return CANCELED.equals(status);
     }

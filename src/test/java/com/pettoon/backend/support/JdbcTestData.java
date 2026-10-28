@@ -98,12 +98,40 @@ public class JdbcTestData {
                 albumId, webtoonId);
     }
 
-    public void insertStory(long ownerId, long webtoonId) {
+    public long insertStory(long ownerId, long webtoonId) {
         jdbcTemplate.update(
                 "INSERT INTO stories (user_id, webtoon_id, source_image_urls, visibility, "
                         + "created_at, updated_at) "
                         + "VALUES (?, ?, '[]' FORMAT JSON, 'PUBLIC', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
                 ownerId, webtoonId);
+        return jdbcTemplate.queryForObject("SELECT MAX(id) FROM stories", Long.class);
+    }
+
+    /** parentCommentId가 null이면 댓글, 있으면 그 댓글의 답글이다. */
+    public long insertComment(long storyId, long userId, Long parentCommentId) {
+        jdbcTemplate.update(
+                "INSERT INTO story_comments (story_id, user_id, parent_comment_id, content, created_at, updated_at) "
+                        + "VALUES (?, ?, ?, '댓글', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+                storyId, userId, parentCommentId);
+        return jdbcTemplate.queryForObject("SELECT MAX(id) FROM story_comments", Long.class);
+    }
+
+    public void insertStoryLike(long storyId, long userId) {
+        jdbcTemplate.update(
+                "INSERT INTO story_likes (story_id, user_id, created_at, updated_at) "
+                        + "VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+                storyId, userId);
+    }
+
+    public void insertCommentLike(long commentId, long userId) {
+        jdbcTemplate.update(
+                "INSERT INTO story_comment_likes (comment_id, user_id, created_at, updated_at) "
+                        + "VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+                commentId, userId);
+    }
+
+    public long count(String table, String where, Object... args) {
+        return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE " + where, Long.class, args);
     }
 
     public int countAlbumWebtoons(long albumId) {

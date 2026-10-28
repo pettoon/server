@@ -7,6 +7,9 @@ import com.pettoon.backend.domain.webtoon.dto.WebtoonByDateResponse;
 import com.pettoon.backend.domain.webtoon.dto.WebtoonCalendarResponse;
 import com.pettoon.backend.domain.webtoon.dto.WebtoonContentUpdateRequest;
 import com.pettoon.backend.domain.webtoon.dto.WebtoonDetailResponse;
+import com.pettoon.backend.domain.webtoon.dto.WebtoonSaveRequest;
+import com.pettoon.backend.domain.webtoon.dto.WebtoonSaveResponse;
+import com.pettoon.backend.domain.webtoon.service.WebtoonSaveService;
 import com.pettoon.backend.domain.webtoon.service.WebtoonService;
 import com.pettoon.backend.global.common.BaseResponse;
 
@@ -26,6 +29,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -42,6 +46,26 @@ import java.time.LocalDate;
 public class WebtoonController {
 
     private final WebtoonService webtoonService;
+    private final WebtoonSaveService webtoonSaveService;
+
+    @Operation(
+            summary = "일기 저장",
+            description = "완성된 생성 건(generationId)을 그날의 만화로 저장합니다. 기록 날짜는 생성 건의 날짜이고, "
+                    + "content를 생략하면 만들 때 쓴 상황 설명을 씁니다. 같은 날짜의 만화가 있으면 409(4015)와 "
+                    + "linkedStoryCount를 돌려주고, replaceExisting=true로 다시 요청하면 기존 만화와 연결된 스토리"
+                    + "(좋아요·댓글 포함)를 함께 지우고 저장합니다."
+    )
+    @ApiResponse(responseCode = "200", description = "저장 성공")
+    @ApiResponse(responseCode = "400", description = "사용할 수 없는 태그 (4016)")
+    @ApiResponse(responseCode = "404", description = "내 생성 내역이 아님 (4011)")
+    @ApiResponse(responseCode = "409", description = "완성 전(4013), 이미 저장함(4014), 같은 날짜의 만화가 있음(4015)")
+    @PostMapping
+    public ResponseEntity<BaseResponse<WebtoonSaveResponse>> save(
+            @AuthenticationPrincipal Long userId,
+            @Valid @RequestBody WebtoonSaveRequest request
+    ) {
+        return ResponseEntity.ok(BaseResponse.success(webtoonSaveService.save(userId, request)));
+    }
 
     @Operation(
             summary = "갤러리 목록 조회",
