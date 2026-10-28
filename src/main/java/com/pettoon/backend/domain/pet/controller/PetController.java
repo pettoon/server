@@ -1,38 +1,66 @@
-
 package com.pettoon.backend.domain.pet.controller;
 
 import com.pettoon.backend.domain.pet.dto.PetCreateRequest;
 import com.pettoon.backend.domain.pet.dto.PetCreateResponse;
 import com.pettoon.backend.domain.pet.dto.PetDetailResponse;
 import com.pettoon.backend.domain.pet.dto.PetUpdateRequest;
+import com.pettoon.backend.domain.pet.service.PetService;
 import com.pettoon.backend.global.common.BaseResponse;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
+import jakarta.validation.Valid;
+
+import lombok.RequiredArgsConstructor;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.http.MediaType;
+import org.springframework.web.multipart.MultipartFile;
 
 @Tag(name = "Pet", description = "반려동물 관리 및 팔로우 API")
-@SecurityRequirement(name = "bearerAuth")
+@SecurityRequirement(name = "BearerAuth")
 @RestController
+@RequiredArgsConstructor
 @RequestMapping("/api/pets")
 public class PetController {
 
+    private final PetService petService;
+
     @Operation(
             summary = "반려동물 등록",
-            description = "로그인한 사용자의 반려동물을 등록합니다."
+            description = "반려동물 정보와 프로필 사진을 함께 등록합니다."
     )
-    @ApiResponse(responseCode = "200", description = "반려동물 등록 성공")
-    @PostMapping
+    @ApiResponse(
+            responseCode = "200",
+            description = "반려동물 등록 성공"
+    )
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<BaseResponse<PetCreateResponse>> createPet(
-            @RequestBody PetCreateRequest request
+            @AuthenticationPrincipal Long userId,
+
+            @Valid
+            @Parameter(
+                    description = "반려동물 등록 정보",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE
+                    )
+            )
+            @RequestPart("request") PetCreateRequest request,
+
+            @RequestPart("profileImage") MultipartFile profileImage
     ) {
-        return notImplemented();
+        PetCreateResponse response =
+                petService.createPet(userId, request, profileImage);
+
+        return ResponseEntity.ok(BaseResponse.success(response));
     }
 
     @Operation(
@@ -45,6 +73,7 @@ public class PetController {
         return notImplemented();
     }
 
+
     @Operation(
             summary = "반려동물 정보 수정",
             description = "로그인한 사용자의 반려동물 정보를 수정합니다."
@@ -56,7 +85,6 @@ public class PetController {
     ) {
         return notImplemented();
     }
-
 
     @Operation(
             summary = "팔로우",
@@ -76,7 +104,6 @@ public class PetController {
         return notImplemented();
     }
 
-
     @Operation(
             summary = "언팔로우",
             description = "지정한 반려동물의 사용자에 대한 팔로우를 취소합니다."
@@ -95,11 +122,12 @@ public class PetController {
         return notImplemented();
     }
 
-    // ==================== 미구현 API 공통 처리 ====================
-
     private <T> ResponseEntity<BaseResponse<T>> notImplemented() {
         return ResponseEntity
                 .status(HttpStatus.NOT_IMPLEMENTED)
-                .body(BaseResponse.fail(501, "아직 구현되지 않은 API입니다."));
+                .body(BaseResponse.fail(
+                        501,
+                        "아직 구현되지 않은 API입니다."
+                ));
     }
 }

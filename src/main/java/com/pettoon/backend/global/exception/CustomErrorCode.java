@@ -25,7 +25,12 @@ public enum CustomErrorCode {
     REFRESH_TOKEN_EXPIRED(UNAUTHORIZED, 2007, "Refresh Token이 만료되었습니다."),
     TOKEN_MISSING(UNAUTHORIZED, 2008, "인증 토큰이 필요합니다."),
     REQUIRED_AGREEMENT_MISSING(BAD_REQUEST, 2009, "필수 약관에 모두 동의해야 합니다."),
-    ALREADY_REGISTERED_USER(CONFLICT, 2010, "이미 가입된 사용자입니다.");
+    ALREADY_REGISTERED_USER(CONFLICT, 2010, "이미 가입된 사용자입니다."),
+
+    // Pet/User (3xxx)
+    ALREADY_REGISTERED_PET(HttpStatus.CONFLICT, 3001, "이미 등록된 반려동물이 있습니다."),
+    PET_NOT_FOUND(HttpStatus.NOT_FOUND, 3002, "반려동물을 찾을 수 없습니다."),
+    INVALID_PET_BREED(HttpStatus.BAD_REQUEST, 3003, "반려동물 종류에 맞지 않는 품종입니다.");
 
     private final HttpStatus httpStatus;
     private final int code;
