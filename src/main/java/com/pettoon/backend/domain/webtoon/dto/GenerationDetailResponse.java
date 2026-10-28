@@ -1,5 +1,6 @@
 package com.pettoon.backend.domain.webtoon.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
 /**
@@ -17,16 +18,37 @@ import java.util.List;
  *                           `원본 이미지 변경 후 수정`의 이미지 선택 화면용. 그 밖에는 빈 목록
  */
 public record GenerationDetailResponse(
+        @Schema(description = "생성 건 ID", example = "28")
         Long generationId,
+
+        @Schema(description = "PROCESSING, SUCCEEDED, FAILED, CANCELED", example = "SUCCEEDED")
         String status,
+
+        @Schema(description = "PROCESSING일 때만. FACE_ANALYZED, GENERATING, ALMOST_DONE", example = "GENERATING", nullable = true)
         String stage,
+
+        @Schema(description = "W-04 입력란에 채울 상황 설명", example = "산책 가고 싶어요", nullable = true)
         String prompt,
+
+        @Schema(description = "SUCCEEDED일 때만 컷 1~3 이미지 임시 주소", example = "[\"https://.../cut-1.png\", \"https://.../cut-2.png\", \"https://.../cut-3.png\"]")
         List<String> cuts,
+
+        @Schema(description = "FAILED일 때 보여 줄 문구", example = "만화를 만들지 못했어요. 잠시 후 다시 시도해주세요.", nullable = true)
         String errorMessage,
+
+        @Schema(description = "CREATE(처음 생성), REVISION(컷 수정)", example = "CREATE")
         String kind,
+
+        @Schema(description = "수정 건이면 원래 생성 건 ID", example = "28", nullable = true)
         Long parentGenerationId,
+
+        @Schema(description = "수정 건이면 고친 컷 번호(1~3)", example = "2", nullable = true)
         Integer targetCut,
+
+        @Schema(description = "수정 건이면 고치기 전 컷 임시 주소(수정 후를 적용한 뒤에는 null)", example = "https://.../cut-2.png", nullable = true)
         String beforeCut,
+
+        @Schema(description = "처음 생성 건이 SUCCEEDED일 때 원본 사진 3장 임시 주소(컷 순서)")
         List<String> sourceImageUrls
 ) {
 }
