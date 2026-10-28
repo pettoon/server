@@ -52,6 +52,9 @@ class WebtoonServiceTest {
     @Mock
     private StorageService storageService;
 
+    @Mock
+    private WebtoonTagNames tagNames;
+
     @InjectMocks
     private WebtoonService webtoonService;
 
@@ -60,20 +63,27 @@ class WebtoonServiceTest {
         // 저장소는 fileKey를 임시 주소로 바꿔 준다
         lenient().when(storageService.presignGet(anyString()))
                 .thenAnswer(invocation -> "https://signed/" + invocation.getArgument(0));
+        // 태그 코드 → 이름 (사용을 멈춘 코드도 포함)
+        lenient().when(tagNames.load()).thenReturn(java.util.Map.of("HAPPY", "행복", "MISTAKE", "잘못함"));
     }
 
     @Test
-    void 날짜별_조회는_그_날의_만화를_임시_주소와_함께_돌려준다() {
+    void 날짜별_조회는_그_날의_만화를_컷과_임시_주소와_함께_돌려준다() {
         LocalDate date = LocalDate.of(2026, 10, 28);
         when(webtoonRepository.findByUser_IdAndRecordDate(USER_ID, date))
-                .thenReturn(Optional.of(webtoon(10L, date, "오늘 산책", List.of("산책", "한강"))));
+                .thenReturn(Optional.of(webtoon(10L, date, "오늘 산책", List.of("HAPPY", "산책"))));
 
         WebtoonByDateResponse response = webtoonService.getByDate(USER_ID, date);
 
         assertThat(response.webtoon().id()).isEqualTo(10L);
         assertThat(response.webtoon().imageUrl()).isEqualTo("https://signed/w/10/result.png");
+        // 홈·월별 캘린더는 컷을 따로 그린다
+        assertThat(response.webtoon().cuts()).containsExactly(
+                "https://signed/w/10/cut-1.png", "https://signed/w/10/cut-2.png", "https://signed/w/10/cut-3.png");
         assertThat(response.webtoon().content()).isEqualTo("오늘 산책");
-        assertThat(response.webtoon().tags()).containsExactly("산책", "한강");
+        assertThat(response.webtoon().tags()).containsExactly("HAPPY", "산책");
+        // 공통코드에 없는 값(시험 데이터의 자유 문구)은 그대로 보여 준다
+        assertThat(response.webtoon().tagNames()).containsExactly("행복", "산책");
         assertThat(response.webtoon().recordDate()).isEqualTo(date);
     }
 
@@ -93,7 +103,7 @@ class WebtoonServiceTest {
         LocalDate to = LocalDate.of(2026, 10, 18);
         when(webtoonRepository.findByUser_IdAndRecordDateBetweenOrderByRecordDateAsc(USER_ID, from, to))
                 .thenReturn(List.of(
-                        webtoon(1L, LocalDate.of(2026, 10, 13), "하루", List.of("행복")),
+                        webtoon(1L, LocalDate.of(2026, 10, 13), "하루", List.of("MISTAKE")),
                         webtoon(2L, LocalDate.of(2026, 10, 15), "이틀", List.of())
                 ));
         // 이번 달은 from이 속한 달 전체(10/1~10/31)
@@ -108,7 +118,10 @@ class WebtoonServiceTest {
         assertThat(response.days().get(0).webtoonId()).isEqualTo(1L);
         assertThat(response.days().get(0).thumbnailUrl()).isEqualTo("https://signed/w/1/result.png");
         assertThat(response.days().get(0).content()).isEqualTo("하루");
-        assertThat(response.days().get(0).tags()).containsExactly("행복");
+        assertThat(response.days().get(0).tags()).containsExactly("MISTAKE");
+        // 사용을 멈춘 태그여도 이름이 나온다
+        assertThat(response.days().get(0).tagNames()).containsExactly("잘못함");
+        assertThat(response.days().get(1).tagNames()).isEmpty();
         assertThat(response.monthCount()).isEqualTo(6L);
         assertThat(response.totalCount()).isEqualTo(24L);
     }
@@ -144,7 +157,7 @@ class WebtoonServiceTest {
 
     @Test
     void 상세_조회는_컷_원본_사진_앨범_연결된_스토리_수를_담는다() {
-        Webtoon webtoon = webtoon(5L, LocalDate.of(2026, 10, 27), "어제", List.of("산책"));
+        Webtoon webtoon = webtoon(5L, LocalDate.of(2026, 10, 27), "어제", List.of("HAPPY"));
         when(webtoonRepository.findByIdAndUser_Id(5L, USER_ID)).thenReturn(Optional.of(webtoon));
         when(webtoonRepository.findAlbumIdsByWebtoonId(5L)).thenReturn(List.of(3L, 7L));
         when(webtoonRepository.countStoriesByWebtoonId(5L)).thenReturn(2L);
@@ -158,7 +171,8 @@ class WebtoonServiceTest {
         assertThat(response.sourceImageUrls()).containsExactly(
                 "https://signed/w/5/src-1.png", "https://signed/w/5/src-2.png", "https://signed/w/5/src-3.png");
         assertThat(response.content()).isEqualTo("어제");
-        assertThat(response.tags()).containsExactly("산책");
+        assertThat(response.tags()).containsExactly("HAPPY");
+        assertThat(response.tagNames()).containsExactly("행복");
         assertThat(response.recordDate()).isEqualTo(LocalDate.of(2026, 10, 27));
         assertThat(response.isFavorite()).isTrue();
         assertThat(response.albumIds()).containsExactly(3L, 7L);
@@ -201,7 +215,7 @@ class WebtoonServiceTest {
         when(webtoonRepository.findGallery(eq(USER_ID), eq(LocalDate.of(9999, 12, 31)), eq(false), any(Pageable.class)))
                 .thenReturn(List.of(
                         webtoon(3L, LocalDate.of(2026, 10, 15), "셋", List.of()),
-                        webtoon(2L, LocalDate.of(2026, 10, 10), "둘", List.of("행복")),
+                        webtoon(2L, LocalDate.of(2026, 10, 10), "둘", List.of("HAPPY")),
                         webtoon(1L, LocalDate.of(2026, 10, 5), "하나", List.of())));
         when(webtoonRepository.countGallery(USER_ID, false)).thenReturn(24L);
 
@@ -209,7 +223,8 @@ class WebtoonServiceTest {
 
         assertThat(response.items()).extracting("id").containsExactly(3L, 2L);
         assertThat(response.items().get(0).thumbnailUrl()).isEqualTo("https://signed/w/3/result.png");
-        assertThat(response.items().get(1).tags()).containsExactly("행복");
+        assertThat(response.items().get(1).tags()).containsExactly("HAPPY");
+        assertThat(response.items().get(1).tagNames()).containsExactly("행복");
         assertThat(response.nextCursor()).isEqualTo("2026-10-10");
         assertThat(response.totalCount()).isEqualTo(24L);
 

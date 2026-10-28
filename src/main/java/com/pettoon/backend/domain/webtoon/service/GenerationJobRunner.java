@@ -48,7 +48,9 @@ public class GenerationJobRunner {
     private record Result(byte[] merged, List<byte[]> cuts) {
     }
 
-    private static final int SOURCE_PHOTO_SIZE = 768;
+    /** 컷 수정에 함께 보내는 원본 사진 크기. D-1과 같은 2:1 */
+    private static final int SOURCE_PHOTO_WIDTH = 768;
+    private static final int SOURCE_PHOTO_HEIGHT = 384;
 
     private final TaskExecutor executor;
     private final ImageGenerator imageGenerator;
@@ -107,8 +109,8 @@ public class GenerationJobRunner {
             List<ImageGenerator.EditImage> images = new ArrayList<>();
             images.add(new ImageGenerator.EditImage("webtoon.png", "image/png", parentMerged));
             if (job.sourceKey() != null) {
-                byte[] photo = imageProcessor.toJpeg(
-                        imageProcessor.toSquare(storageService.get(job.sourceKey()), SOURCE_PHOTO_SIZE));
+                byte[] photo = imageProcessor.toJpeg(imageProcessor.toPanel(
+                        storageService.get(job.sourceKey()), SOURCE_PHOTO_WIDTH, SOURCE_PHOTO_HEIGHT));
                 images.add(new ImageGenerator.EditImage("photo.jpg", "image/jpeg", photo));
             }
 

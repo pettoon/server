@@ -51,7 +51,8 @@ public class WebtoonSaveService {
             throw new CustomException(CustomErrorCode.WEBTOON_ALREADY_SAVED);
         }
 
-        List<String> tags = validTags(request.tags());
+        Map<String, String> activeTags = activeTagNames(request.tags());
+        List<String> tags = validTags(request.tags(), activeTags);
         String content = request.content() == null || request.content().isBlank()
                 ? generation.getPrompt()
                 : request.content().trim();
@@ -71,21 +72,29 @@ public class WebtoonSaveService {
 
         return new WebtoonSaveResponse(saved.getId(), generation.getId(),
                 storageService.presignGet(saved.getImageUrl()), saved.getContent(), saved.getHashtags(),
-                saved.getRecordDate(), saved.isFavorite());
+                WebtoonTagNames.namesOf(saved.getHashtags(), activeTags), saved.getRecordDate(), saved.isFavorite());
+    }
+
+    /** 사용 중인 태그(WEBTOON_TAG)의 코드 → 이름. 요청에 태그가 없으면 읽지 않는다. */
+    private Map<String, String> activeTagNames(List<String> requested) {
+        if (requested == null || requested.isEmpty()) {
+            return Map.of();
+        }
+        return commonCodeRepository
+                .findByActiveTrueAndGroupCodeInOrderByGroupCodeAscSortOrderAscIdAsc(List.of(TAG_GROUP))
+                .stream()
+                .collect(Collectors.toMap(CommonCode::getCode, CommonCode::getCodeName, (first, second) -> first));
     }
 
     /** 공통코드 WEBTOON_TAG의 사용 중인 코드만 허용한다. 중복은 순서를 지켜 한 번만 남긴다. */
-    private List<String> validTags(List<String> requested) {
+    private List<String> validTags(List<String> requested, Map<String, String> allowed) {
         if (requested == null || requested.isEmpty()) {
             return List.of();
         }
-        Set<String> allowed = commonCodeRepository
-                .findByActiveTrueAndGroupCodeInOrderByGroupCodeAscSortOrderAscIdAsc(List.of(TAG_GROUP))
-                .stream().map(CommonCode::getCode).collect(Collectors.toSet());
         Set<String> tags = new LinkedHashSet<>();
         for (String tag : requested) {
             String trimmed = tag.trim();
-            if (!allowed.contains(trimmed)) {
+            if (!allowed.containsKey(trimmed)) {
                 throw new CustomException(CustomErrorCode.INVALID_TAG);
             }
             tags.add(trimmed);

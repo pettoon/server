@@ -60,7 +60,7 @@ public class OpenAiClient implements AnimalClassifier, ImageGenerator {
                         Map.of("role", "system", "content", CLASSIFY_RULES),
                         Map.of("role", "user", "content", List.of(
                                 Map.of("type", "text", "text",
-                                        "This image has 3 square panels stacked top to bottom. "
+                                        "This image has 3 wide (2:1) panels stacked top to bottom. "
                                                 + "Classify each panel in order (top, middle, bottom)."),
                                 Map.of("type", "image_url", "image_url", Map.of(
                                         "url", "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(mergedJpeg),

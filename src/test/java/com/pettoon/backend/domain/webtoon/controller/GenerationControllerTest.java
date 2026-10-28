@@ -1,5 +1,6 @@
 package com.pettoon.backend.domain.webtoon.controller;
 
+import com.pettoon.backend.domain.webtoon.dto.GenerationCreateRequest;
 import com.pettoon.backend.domain.webtoon.dto.GenerationCreateResponse;
 import com.pettoon.backend.domain.webtoon.dto.GenerationDetailResponse;
 import com.pettoon.backend.domain.webtoon.dto.GenerationStatusResponse;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -31,7 +33,9 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import java.util.List;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -96,9 +100,26 @@ class GenerationControllerTest {
     }
 
     @Test
+    void 재생성이면_바꿀_만화_ID를_서비스에_넘긴다() throws Exception {
+        when(generationService.create(any(), any()))
+                .thenReturn(new GenerationCreateResponse(78L, "PROCESSING", 0, 13));
+
+        mockMvc.perform(post("/api/webtoon-generations").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"style\":\"LINE_ART\",\"sourceImageKeys\":[\"dev/a.jpg\",\"dev/b.jpg\",\"dev/c.jpg\"],"
+                                + "\"replaceWebtoonId\":30}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.generationId").value(78));
+
+        ArgumentCaptor<GenerationCreateRequest> sent = ArgumentCaptor.forClass(GenerationCreateRequest.class);
+        verify(generationService).create(org.mockito.ArgumentMatchers.eq(USER_ID), sent.capture());
+        assertThat(sent.getValue().replaceWebtoonId()).isEqualTo(30L);
+    }
+
+    @Test
     void 생성_상태를_조회한다() throws Exception {
         when(generationQueryService.getDetail(USER_ID, 6L)).thenReturn(new GenerationDetailResponse(
-                6L, "SUCCEEDED", null, "산책", List.of("https://signed/1", "https://signed/2", "https://signed/3"), null));
+                6L, "SUCCEEDED", null, "산책", List.of("https://signed/1", "https://signed/2", "https://signed/3"), null,
+                "CREATE", null, null, null, List.of("https://signed/s1", "https://signed/s2", "https://signed/s3")));
 
         mockMvc.perform(get("/api/webtoon-generations/6"))
                 .andExpect(status().isOk())
@@ -106,7 +127,25 @@ class GenerationControllerTest {
                 .andExpect(jsonPath("$.data.status").value("SUCCEEDED"))
                 .andExpect(jsonPath("$.data.prompt").value("산책"))
                 .andExpect(jsonPath("$.data.cuts.length()").value(3))
-                .andExpect(jsonPath("$.data.cuts[0]").value("https://signed/1"));
+                .andExpect(jsonPath("$.data.cuts[0]").value("https://signed/1"))
+                .andExpect(jsonPath("$.data.kind").value("CREATE"))
+                .andExpect(jsonPath("$.data.sourceImageUrls.length()").value(3))
+                .andExpect(jsonPath("$.data.sourceImageUrls[0]").value("https://signed/s1"));
+    }
+
+    @Test
+    void 수정_건을_조회하면_원래_건과_고친_컷과_수정_전_컷을_함께_돌려준다() throws Exception {
+        when(generationQueryService.getDetail(USER_ID, 55L)).thenReturn(new GenerationDetailResponse(
+                55L, "SUCCEEDED", null, "창밖을 봐요", List.of("https://signed/1", "https://signed/r2", "https://signed/3"),
+                null, "REVISION", 6L, 2, "https://signed/2", List.of()));
+
+        mockMvc.perform(get("/api/webtoon-generations/55"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.kind").value("REVISION"))
+                .andExpect(jsonPath("$.data.parentGenerationId").value(6))
+                .andExpect(jsonPath("$.data.targetCut").value(2))
+                .andExpect(jsonPath("$.data.cuts[1]").value("https://signed/r2"))
+                .andExpect(jsonPath("$.data.beforeCut").value("https://signed/2"));
     }
 
     @Test
@@ -228,6 +267,7 @@ class GenerationControllerTest {
                 "{\"style\":\"LINE_ART\",\"sourceImageKeys\":[\"a\",\"\",\"c\"]}",
                 "{\"style\":\"LINE_ART\",\"prompt\":\"" + "가".repeat(101) + "\",\"sourceImageKeys\":[\"a\",\"b\",\"c\"]}",
                 "{\"style\":\"" + "S".repeat(31) + "\",\"sourceImageKeys\":[\"a\",\"b\",\"c\"]}",
+                "{\"style\":\"LINE_ART\",\"sourceImageKeys\":[\"a\",\"b\",\"c\"],\"replaceWebtoonId\":0}",
         };
 
         for (String body : bodies) {

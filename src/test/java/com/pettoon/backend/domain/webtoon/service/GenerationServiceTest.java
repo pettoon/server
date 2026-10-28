@@ -6,8 +6,10 @@ import com.pettoon.backend.domain.pet.entity.Pet;
 import com.pettoon.backend.domain.user.entity.User;
 import com.pettoon.backend.domain.webtoon.dto.GenerationCreateRequest;
 import com.pettoon.backend.domain.webtoon.dto.GenerationCreateResponse;
+import com.pettoon.backend.domain.webtoon.entity.Webtoon;
 import com.pettoon.backend.domain.webtoon.entity.WebtoonGeneration;
 import com.pettoon.backend.domain.webtoon.repository.WebtoonGenerationRepository;
+import com.pettoon.backend.domain.webtoon.repository.WebtoonRepository;
 import com.pettoon.backend.global.ai.AiCallException;
 import com.pettoon.backend.global.ai.AnimalClassifier;
 import com.pettoon.backend.global.ai.PhotoCategory;
@@ -60,6 +62,7 @@ class GenerationServiceTest {
     @Mock private StorageService storageService;
     @Mock private EntityManager entityManager;
     @Mock private WebtoonGenerationRepository generationRepository;
+    @Mock private WebtoonRepository webtoonRepository;
     @Mock private GenerationQuotaService quotaService;
     @Mock private GenerationGuard guard;
     @Mock private ImageProcessor imageProcessor;
@@ -81,12 +84,12 @@ class GenerationServiceTest {
         // 2026-10-28 14:30 KST
         Clock clock = Clock.fixed(Instant.parse("2026-10-28T05:30:00Z"), ZoneId.of("Asia/Seoul"));
         service = new GenerationService(fileService, storageService, entityManager, generationRepository,
-                quotaService, new GenerationQuotaProperties(2, 20, 10000, 25, 10), guard, imageProcessor,
-                animalClassifier, jobRunner, clock, transactionManager);
+                webtoonRepository, quotaService, new GenerationQuotaProperties(2, 20, 10000, 25, 10), guard,
+                imageProcessor, animalClassifier, jobRunner, clock, transactionManager);
     }
 
     private GenerationCreateRequest request(String style, String prompt, List<String> keys) {
-        return new GenerationCreateRequest(prompt, style, keys);
+        return new GenerationCreateRequest(prompt, style, keys, null);
     }
 
     /** 요청이 사진 준비와 판별 단계까지 갈 수 있게 필요한 가짜 동작을 만든다. */
@@ -94,9 +97,12 @@ class GenerationServiceTest {
         when(generationRepository.findPetIdByUserId(USER_ID)).thenReturn(java.util.Optional.of(10L));
         when(storageService.exists(any())).thenReturn(true);
         when(storageService.get(any())).thenReturn(new byte[] {9});
-        BufferedImage square = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
-        when(imageProcessor.toSquare(any(), org.mockito.ArgumentMatchers.eq(768))).thenReturn(square);
-        when(imageProcessor.scale(any(), org.mockito.ArgumentMatchers.eq(512))).thenReturn(square);
+        BufferedImage photo = new BufferedImage(2, 1, BufferedImage.TYPE_INT_RGB);
+        // 사진은 2:1로 맞춘다: 생성용 768×384, 판별용 512×256
+        when(imageProcessor.toPanel(any(), org.mockito.ArgumentMatchers.eq(768), org.mockito.ArgumentMatchers.eq(384)))
+                .thenReturn(photo);
+        when(imageProcessor.fit(any(), org.mockito.ArgumentMatchers.eq(512), org.mockito.ArgumentMatchers.eq(256)))
+                .thenReturn(photo);
         when(imageProcessor.mergeVertical(any())).thenReturn(GENERATE_JPEG, CLASSIFY_JPEG);
         when(animalClassifier.classify(CLASSIFY_JPEG)).thenReturn(categories);
     }
@@ -150,6 +156,40 @@ class GenerationServiceTest {
         for (String key : KEYS) {
             verify(fileService).requireOwnedKey(USER_ID, FilePurpose.WEBTOON_SOURCE, key);
         }
+    }
+
+    @Test
+    void 재생성이면_바꿀_만화의_기록_날짜로_만든다() {
+        Webtoon existing = mock(Webtoon.class);
+        when(existing.getRecordDate()).thenReturn(LocalDate.of(2026, 10, 21));
+        when(webtoonRepository.findByIdAndUser_Id(30L, USER_ID)).thenReturn(java.util.Optional.of(existing));
+        stubUntilClassify(ALL_ANIMALS);
+        stubReserve(0, 0);
+        when(generationRepository.save(any(WebtoonGeneration.class))).thenAnswer(invocation -> {
+            WebtoonGeneration saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", 78L);
+            return saved;
+        });
+
+        service.create(USER_ID, new GenerationCreateRequest("다시", "LINE_ART", KEYS, 30L));
+
+        ArgumentCaptor<WebtoonGeneration> saved = ArgumentCaptor.forClass(WebtoonGeneration.class);
+        verify(generationRepository).save(saved.capture());
+        assertThat(saved.getValue().getRecordDate()).isEqualTo(LocalDate.of(2026, 10, 21));
+        // 한도는 요청한 날(오늘) 기준이다
+        assertThat(saved.getValue().getAiRequestedAt()).isEqualTo(LocalDateTime.of(2026, 10, 28, 14, 30));
+    }
+
+    @Test
+    void 바꿀_만화가_내_만화가_아니면_사진을_처리하기_전에_404이다() {
+        when(generationRepository.findPetIdByUserId(USER_ID)).thenReturn(java.util.Optional.of(10L));
+        when(webtoonRepository.findByIdAndUser_Id(99L, USER_ID)).thenReturn(java.util.Optional.empty());
+
+        assertThatThrownBy(() -> service.create(USER_ID, new GenerationCreateRequest(null, "LINE_ART", KEYS, 99L)))
+                .isInstanceOfSatisfying(CustomException.class, e ->
+                        assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.WEBTOON_NOT_FOUND));
+        verifyNoInteractions(imageProcessor, animalClassifier, jobRunner, guard);
+        verify(generationRepository, never()).save(any());
     }
 
     @Test

@@ -70,6 +70,9 @@ class GenerationQueryServiceTest {
         when(storageService.presignGet("dev/webtoon-result/1/6/cut-1.png")).thenReturn("https://signed/1");
         when(storageService.presignGet("dev/webtoon-result/1/6/cut-2.png")).thenReturn("https://signed/2");
         when(storageService.presignGet("dev/webtoon-result/1/6/cut-3.png")).thenReturn("https://signed/3");
+        when(storageService.presignGet("a")).thenReturn("https://signed/a");
+        when(storageService.presignGet("b")).thenReturn("https://signed/b");
+        when(storageService.presignGet("c")).thenReturn("https://signed/c");
 
         GenerationDetailResponse response = service().getDetail(1L, 6L);
 
@@ -79,6 +82,29 @@ class GenerationQueryServiceTest {
         assertThat(response.prompt()).isEqualTo("산책 가요");
         assertThat(response.cuts()).containsExactly("https://signed/1", "https://signed/2", "https://signed/3");
         assertThat(response.errorMessage()).isNull();
+        // 저장 전 수정의 이미지 선택 화면용 원본 사진
+        assertThat(response.sourceImageUrls()).containsExactly("https://signed/a", "https://signed/b", "https://signed/c");
+    }
+
+    @Test
+    void 처리_중이거나_실패한_건과_수정_건에는_원본_사진을_내리지_않는다() {
+        assertThat(detailAt(secondsAfterRequest(2), generation(REQUESTED_AT)).sourceImageUrls()).isEmpty();
+
+        WebtoonGeneration failed = generation(REQUESTED_AT);
+        failed.markFailed("실패");
+        when(generationRepository.findByIdAndUser_Id(6L, 1L)).thenReturn(Optional.of(failed));
+        assertThat(service().getDetail(1L, 6L).sourceImageUrls()).isEmpty();
+    }
+
+    @Test
+    void 만화를_지워_파일_참조가_비워졌으면_원본_사진은_빈_목록이다() {
+        WebtoonGeneration generation = generation(REQUESTED_AT);
+        generation.markSucceeded("m.png", List.of("1.png", "2.png", "3.png"));
+        ReflectionTestUtils.setField(generation, "sourceImageUrls", List.of());
+        when(generationRepository.findByIdAndUser_Id(6L, 1L)).thenReturn(Optional.of(generation));
+        when(storageService.presignGet(org.mockito.ArgumentMatchers.anyString())).thenReturn("https://signed");
+
+        assertThat(service().getDetail(1L, 6L).sourceImageUrls()).isEmpty();
     }
 
     @Test
@@ -109,6 +135,53 @@ class GenerationQueryServiceTest {
         assertThat(response.stage()).isNull();
         assertThat(response.cuts()).isEmpty();
         assertThat(response.errorMessage()).isEqualTo("만화를 만들지 못했어요. 잠시 후 다시 시도해주세요.");
+    }
+
+    @Test
+    void 처음_생성_건은_수정_정보가_없다() {
+        GenerationDetailResponse response = detailAt(CLOCK, generation(REQUESTED_AT));
+
+        assertThat(response.kind()).isEqualTo("CREATE");
+        assertThat(response.parentGenerationId()).isNull();
+        assertThat(response.targetCut()).isNull();
+        assertThat(response.beforeCut()).isNull();
+    }
+
+    /** 원래 건(id 6, 컷 p1~p3)과 컷 2를 고친 수정 건(id 55, 컷 p1, r2, p3) */
+    private WebtoonGeneration succeededRevision() {
+        WebtoonGeneration parent = generation(REQUESTED_AT);
+        parent.markSucceeded("p-merged.png", List.of("p1.png", "p2.png", "p3.png"));
+        WebtoonGeneration revision = WebtoonGeneration.createRevision(parent, 2, "창밖을 봐요", REQUESTED_AT);
+        ReflectionTestUtils.setField(revision, "id", 55L);
+        revision.markSucceeded("r-merged.png", List.of("p1.png", "r2.png", "p3.png"));
+        when(generationRepository.findByIdAndUser_Id(55L, 1L)).thenReturn(Optional.of(revision));
+        return revision;
+    }
+
+    @Test
+    void 수정_건은_원래_건과_고친_컷과_수정_전_컷을_돌려준다() {
+        succeededRevision();
+        when(storageService.presignGet(org.mockito.ArgumentMatchers.anyString()))
+                .thenAnswer(invocation -> "https://signed/" + invocation.getArgument(0));
+
+        GenerationDetailResponse response = service().getDetail(1L, 55L);
+
+        assertThat(response.kind()).isEqualTo("REVISION");
+        assertThat(response.parentGenerationId()).isEqualTo(6L);
+        assertThat(response.targetCut()).isEqualTo(2);
+        assertThat(response.cuts()).containsExactly("https://signed/p1.png", "https://signed/r2.png", "https://signed/p3.png");
+        assertThat(response.beforeCut()).isEqualTo("https://signed/p2.png");
+        assertThat(response.sourceImageUrls()).isEmpty();
+    }
+
+    @Test
+    void 수정_후를_적용한_뒤에는_수정_전_컷이_없다() {
+        WebtoonGeneration revision = succeededRevision();
+        // E-2 AFTER: 원래 건이 수정본 파일을 가리키고 옛 컷 파일은 지워진다
+        ReflectionTestUtils.setField(revision.getParent(), "resultCutImageUrls", List.of("p1.png", "r2.png", "p3.png"));
+        when(storageService.presignGet(org.mockito.ArgumentMatchers.anyString())).thenReturn("https://signed");
+
+        assertThat(service().getDetail(1L, 55L).beforeCut()).isNull();
     }
 
     @Test

@@ -104,7 +104,7 @@ class WebtoonControllerTest {
     void 일기를_저장하면_만화를_돌려준다() throws Exception {
         when(webtoonSaveService.save(org.mockito.ArgumentMatchers.eq(USER_ID), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(new WebtoonSaveResponse(31L, 6L, "https://signed/m", "오늘", List.of("HAPPY"),
-                        LocalDate.of(2026, 10, 28), false));
+                        List.of("행복"), LocalDate.of(2026, 10, 28), false));
 
         mockMvc.perform(post("/api/webtoons").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"generationId\":6,\"content\":\"오늘\",\"tags\":[\"HAPPY\"],\"replaceExisting\":false}"))
@@ -112,6 +112,7 @@ class WebtoonControllerTest {
                 .andExpect(jsonPath("$.data.id").value(31))
                 .andExpect(jsonPath("$.data.generationId").value(6))
                 .andExpect(jsonPath("$.data.hashtags[0]").value("HAPPY"))
+                .andExpect(jsonPath("$.data.hashtagNames[0]").value("행복"))
                 .andExpect(jsonPath("$.data.recordDate").value("2026-10-28"))
                 .andExpect(jsonPath("$.data.isFavorite").value(false));
     }
@@ -151,7 +152,7 @@ class WebtoonControllerTest {
         when(webtoonService.getGallery(USER_ID, GalleryScope.ALL, null, null, 20))
                 .thenReturn(new GalleryResponse(
                         List.of(new GalleryItemResponse(
-                                3L, "https://signed/t.png", LocalDate.of(2026, 10, 15), List.of("행복"), true)),
+                                3L, "https://signed/t.png", LocalDate.of(2026, 10, 15), List.of("HAPPY"), List.of("행복"), true)),
                         "2026-10-15", 24L));
 
         mockMvc.perform(get("/api/webtoons"))
@@ -204,14 +205,18 @@ class WebtoonControllerTest {
     void 날짜별_조회는_만화를_BaseResponse로_돌려준다() throws Exception {
         LocalDate date = LocalDate.of(2026, 10, 28);
         when(webtoonService.getByDate(USER_ID, date)).thenReturn(new WebtoonByDateResponse(
-                new WebtoonItemResponse(10L, "https://signed/a.png", "문구", List.of("산책"), date)));
+                new WebtoonItemResponse(10L, "https://signed/a.png", List.of("https://signed/c1", "https://signed/c2",
+                        "https://signed/c3"), "문구", List.of("HAPPY"), List.of("행복"), date)));
 
         mockMvc.perform(get("/api/webtoons/by-date").param("date", "2026-10-28"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.webtoon.id").value(10))
                 .andExpect(jsonPath("$.data.webtoon.imageUrl").value("https://signed/a.png"))
-                .andExpect(jsonPath("$.data.webtoon.tags[0]").value("산책"))
+                .andExpect(jsonPath("$.data.webtoon.cuts.length()").value(3))
+                .andExpect(jsonPath("$.data.webtoon.cuts[0]").value("https://signed/c1"))
+                .andExpect(jsonPath("$.data.webtoon.tags[0]").value("HAPPY"))
+                .andExpect(jsonPath("$.data.webtoon.tagNames[0]").value("행복"))
                 .andExpect(jsonPath("$.data.webtoon.recordDate").value("2026-10-28"));
     }
 
@@ -244,7 +249,7 @@ class WebtoonControllerTest {
         LocalDate to = LocalDate.of(2026, 10, 31);
         when(webtoonService.getCalendar(USER_ID, from, to)).thenReturn(new WebtoonCalendarResponse(
                 List.of(new CalendarDayResponse(
-                        LocalDate.of(2026, 10, 15), 3L, "https://signed/t.png", "문구", List.of("행복"))),
+                        LocalDate.of(2026, 10, 15), 3L, "https://signed/t.png", "문구", List.of("HAPPY"), List.of("행복"))),
                 6L, 24L));
 
         mockMvc.perform(get("/api/webtoons/calendar").param("from", "2026-10-01").param("to", "2026-10-31"))
@@ -252,6 +257,7 @@ class WebtoonControllerTest {
                 .andExpect(jsonPath("$.data.days[0].date").value("2026-10-15"))
                 .andExpect(jsonPath("$.data.days[0].webtoonId").value(3))
                 .andExpect(jsonPath("$.data.days[0].thumbnailUrl").value("https://signed/t.png"))
+                .andExpect(jsonPath("$.data.days[0].tagNames[0]").value("행복"))
                 .andExpect(jsonPath("$.data.monthCount").value(6))
                 .andExpect(jsonPath("$.data.totalCount").value(24));
     }
@@ -271,7 +277,7 @@ class WebtoonControllerTest {
     @Test
     void 상세_조회는_상세를_돌려주고_없으면_404이다() throws Exception {
         when(webtoonService.getDetail(USER_ID, 5L)).thenReturn(new WebtoonDetailResponse(
-                5L, "https://signed/r.png", List.of("c1", "c2", "c3"), "문구", List.of("산책"),
+                5L, "https://signed/r.png", List.of("c1", "c2", "c3"), "문구", List.of("HAPPY"), List.of("행복"),
                 LocalDate.of(2026, 10, 27), List.of("s1", "s2", "s3"), true, List.of(3L), 2L));
         when(webtoonService.getDetail(USER_ID, 99L))
                 .thenThrow(new CustomException(CustomErrorCode.WEBTOON_NOT_FOUND));
@@ -280,6 +286,7 @@ class WebtoonControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(5))
                 .andExpect(jsonPath("$.data.cuts.length()").value(3))
+                .andExpect(jsonPath("$.data.tagNames[0]").value("행복"))
                 .andExpect(jsonPath("$.data.isFavorite").value(true))
                 .andExpect(jsonPath("$.data.albumIds[0]").value(3))
                 .andExpect(jsonPath("$.data.linkedStoryCount").value(2));
@@ -292,7 +299,7 @@ class WebtoonControllerTest {
     @Test
     void 일기_문구_수정은_본문의_content를_서비스에_전달한다() throws Exception {
         when(webtoonService.updateContent(USER_ID, 5L, "새 문구")).thenReturn(new WebtoonDetailResponse(
-                5L, "https://signed/r.png", List.of(), "새 문구", List.of(),
+                5L, "https://signed/r.png", List.of(), "새 문구", List.of(), List.of(),
                 LocalDate.of(2026, 10, 27), List.of(), false, List.of(), 0L));
 
         mockMvc.perform(patch("/api/webtoons/5")

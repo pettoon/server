@@ -24,7 +24,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
- * 만화 생성에 쓰는 이미지 처리: 사진 정사각형 맞추기, 세로로 합치기, AI 결과를 3컷으로 자르기.
+ * 만화 생성에 쓰는 이미지 처리: 사진을 정한 비율로 맞추기, 세로로 합치기, AI 결과를 3컷으로 자르기.
  * 큰 사진을 한꺼번에 메모리에 올리지 않도록 읽을 때 축소한다. (개발서버 메모리 2GiB)
  */
 @Slf4j
@@ -55,8 +55,11 @@ public class ImageProcessor {
     /** 띠를 찾지 못했을 때 컷 사이에 두는 흰 띠 높이 */
     static final int DEFAULT_GAP = 12;
 
-    /** 사진을 읽어 가운데를 정사각형으로 자르고 size×size로 맞춘다. 읽을 수 없는 파일은 INVALID_IMAGE. */
-    public BufferedImage toSquare(byte[] source, int size) {
+    /**
+     * 사진을 읽어 width:height 비율로 가운데를 자르고 width×height로 맞춘다. 앱이 이미 같은 비율로 자른 사진이면
+     * 잘리는 곳 없이 크기만 바뀐다. 읽을 수 없는 파일은 INVALID_IMAGE.
+     */
+    public BufferedImage toPanel(byte[] source, int width, int height) {
         try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(source))) {
             Iterator<ImageReader> readers = ImageIO.getImageReaders(input);
             if (!readers.hasNext()) {
@@ -65,15 +68,16 @@ public class ImageProcessor {
             ImageReader reader = readers.next();
             try {
                 reader.setInput(input);
-                int width = reader.getWidth(0);
-                int height = reader.getHeight(0);
-                if (width <= 0 || height <= 0 || (long) width * height > MAX_PIXELS) {
+                int sourceWidth = reader.getWidth(0);
+                int sourceHeight = reader.getHeight(0);
+                if (sourceWidth <= 0 || sourceHeight <= 0 || (long) sourceWidth * sourceHeight > MAX_PIXELS) {
                     throw new CustomException(CustomErrorCode.INVALID_IMAGE);
                 }
                 ImageReadParam param = reader.getDefaultReadParam();
-                int step = Math.max(1, Math.min(width, height) / (size * 2));
+                // 줄여 읽은 뒤에도 가로·세로 모두 목표의 2배 이상이 남도록 건너뛸 픽셀 수를 정한다
+                int step = Math.max(1, Math.min(sourceWidth / (width * 2), sourceHeight / (height * 2)));
                 param.setSourceSubsampling(step, step, 0, 0);
-                return scale(reader.read(0, param), size);
+                return fit(reader.read(0, param), width, height);
             } finally {
                 reader.dispose();
             }
@@ -85,36 +89,45 @@ public class ImageProcessor {
         }
     }
 
-    /** 가운데를 정사각형으로 잘라 size×size로 줄이거나 늘린다. 투명한 부분은 흰색으로 채운다. */
-    public BufferedImage scale(BufferedImage source, int size) {
-        int side = Math.min(source.getWidth(), source.getHeight());
-        int x = (source.getWidth() - side) / 2;
-        int y = (source.getHeight() - side) / 2;
+    /** width:height 비율로 가운데를 잘라 width×height로 줄이거나 늘린다. 투명한 부분은 흰색으로 채운다. */
+    public BufferedImage fit(BufferedImage source, int width, int height) {
+        // 폭을 다 쓰고 위아래를 자르는 것이 기본이고, 목표보다 가로로 긴 사진이면 높이를 다 쓰고 양옆을 자른다
+        int cropWidth = source.getWidth();
+        int cropHeight = Math.max(1, (int) Math.round((double) cropWidth * height / width));
+        if (cropHeight > source.getHeight()) {
+            cropHeight = source.getHeight();
+            cropWidth = Math.max(1, (int) Math.round((double) cropHeight * width / height));
+        }
+        int x = (source.getWidth() - cropWidth) / 2;
+        int y = (source.getHeight() - cropHeight) / 2;
 
-        BufferedImage result = new BufferedImage(size, size, BufferedImage.TYPE_INT_RGB);
+        BufferedImage result = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = result.createGraphics();
         try {
             g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
             g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
             g.setColor(Color.WHITE);
-            g.fillRect(0, 0, size, size);
-            g.drawImage(source, 0, 0, size, size, x, y, x + side, y + side, null);
+            g.fillRect(0, 0, width, height);
+            g.drawImage(source, 0, 0, width, height, x, y, x + cropWidth, y + cropHeight, null);
         } finally {
             g.dispose();
         }
         return result;
     }
 
-    /** 같은 크기의 정사각형 이미지들을 위에서 아래로 붙여 JPEG로 만든다. */
-    public byte[] mergeVertical(List<BufferedImage> squares) {
-        int size = squares.get(0).getWidth();
-        BufferedImage canvas = new BufferedImage(size, size * squares.size(), BufferedImage.TYPE_INT_RGB);
+    /** 폭이 같은 이미지들을 위에서 아래로 붙여 JPEG로 만든다. */
+    public byte[] mergeVertical(List<BufferedImage> images) {
+        int width = images.get(0).getWidth();
+        int height = images.stream().mapToInt(BufferedImage::getHeight).sum();
+        BufferedImage canvas = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = canvas.createGraphics();
         try {
             g.setColor(Color.WHITE);
-            g.fillRect(0, 0, canvas.getWidth(), canvas.getHeight());
-            for (int i = 0; i < squares.size(); i++) {
-                g.drawImage(squares.get(i), 0, size * i, null);
+            g.fillRect(0, 0, width, height);
+            int y = 0;
+            for (BufferedImage image : images) {
+                g.drawImage(image, 0, y, null);
+                y += image.getHeight();
             }
         } finally {
             g.dispose();

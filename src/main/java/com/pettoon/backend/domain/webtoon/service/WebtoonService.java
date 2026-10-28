@@ -26,6 +26,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -44,11 +45,12 @@ public class WebtoonService {
     private final WebtoonRepository webtoonRepository;
     private final AlbumRepository albumRepository;
     private final StorageService storageService;
+    private final WebtoonTagNames tagNames;
 
     /** C-2. 그 날짜의 내 만화. 없으면 webtoon이 null이다. */
     public WebtoonByDateResponse getByDate(Long userId, LocalDate date) {
         return webtoonRepository.findByUser_IdAndRecordDate(userId, date)
-                .map(webtoon -> new WebtoonByDateResponse(toItem(webtoon)))
+                .map(webtoon -> new WebtoonByDateResponse(toItem(webtoon, tagNames.load())))
                 .orElseGet(() -> new WebtoonByDateResponse(null));
     }
 
@@ -56,10 +58,11 @@ public class WebtoonService {
     public WebtoonCalendarResponse getCalendar(Long userId, LocalDate from, LocalDate to) {
         validateRange(from, to);
 
+        Map<String, String> names = tagNames.load();
         List<CalendarDayResponse> days = webtoonRepository
                 .findByUser_IdAndRecordDateBetweenOrderByRecordDateAsc(userId, from, to)
                 .stream()
-                .map(this::toCalendarDay)
+                .map(webtoon -> toCalendarDay(webtoon, names))
                 .toList();
 
         LocalDate monthStart = from.with(TemporalAdjusters.firstDayOfMonth());
@@ -128,8 +131,9 @@ public class WebtoonService {
                 ? webtoonRepository.countGallery(userId, favoriteOnly)
                 : webtoonRepository.countGalleryByAlbum(userId, albumId, favoriteOnly);
 
+        Map<String, String> names = tagNames.load();
         return new GalleryResponse(
-                pageRows.stream().map(this::toGalleryItem).toList(),
+                pageRows.stream().map(webtoon -> toGalleryItem(webtoon, names)).toList(),
                 hasNext ? pageRows.get(pageRows.size() - 1).getRecordDate().toString() : null,
                 totalCount
         );
@@ -152,45 +156,58 @@ public class WebtoonService {
         }
     }
 
-    private WebtoonItemResponse toItem(Webtoon webtoon) {
+    private WebtoonItemResponse toItem(Webtoon webtoon, Map<String, String> names) {
+        WebtoonGeneration generation = webtoon.getGeneration();
+        List<String> tags = tagsOf(webtoon);
+
         return new WebtoonItemResponse(
                 webtoon.getId(),
                 toUrl(webtoon.getImageUrl()),
+                generation == null ? List.of() : toUrls(generation.getResultCutImageUrls()),
                 webtoon.getContent(),
-                tagsOf(webtoon),
+                tags,
+                WebtoonTagNames.namesOf(tags, names),
                 webtoon.getRecordDate()
         );
     }
 
-    private GalleryItemResponse toGalleryItem(Webtoon webtoon) {
+    private GalleryItemResponse toGalleryItem(Webtoon webtoon, Map<String, String> names) {
+        List<String> tags = tagsOf(webtoon);
+
         return new GalleryItemResponse(
                 webtoon.getId(),
                 toUrl(webtoon.getImageUrl()),
                 webtoon.getRecordDate(),
-                tagsOf(webtoon),
+                tags,
+                WebtoonTagNames.namesOf(tags, names),
                 webtoon.isFavorite()
         );
     }
 
-    private CalendarDayResponse toCalendarDay(Webtoon webtoon) {
+    private CalendarDayResponse toCalendarDay(Webtoon webtoon, Map<String, String> names) {
+        List<String> tags = tagsOf(webtoon);
+
         return new CalendarDayResponse(
                 webtoon.getRecordDate(),
                 webtoon.getId(),
                 toUrl(webtoon.getImageUrl()),
                 webtoon.getContent(),
-                tagsOf(webtoon)
+                tags,
+                WebtoonTagNames.namesOf(tags, names)
         );
     }
 
     private WebtoonDetailResponse toDetail(Webtoon webtoon) {
         WebtoonGeneration generation = webtoon.getGeneration();
+        List<String> tags = tagsOf(webtoon);
 
         return new WebtoonDetailResponse(
                 webtoon.getId(),
                 toUrl(webtoon.getImageUrl()),
                 toUrls(generation.getResultCutImageUrls()),
                 webtoon.getContent(),
-                tagsOf(webtoon),
+                tags,
+                WebtoonTagNames.namesOf(tags, tagNames.load()),
                 webtoon.getRecordDate(),
                 toUrls(generation.getSourceImageUrls()),
                 webtoon.isFavorite(),

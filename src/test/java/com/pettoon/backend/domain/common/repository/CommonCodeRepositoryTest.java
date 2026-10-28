@@ -65,6 +65,13 @@ class CommonCodeRepositoryTest {
                 .containsExactly("FEMALE", "DOG", "CAT", "OTHER");
     }
 
+    @Test
+    void 그룹의_모든_코드는_사용을_멈춘_코드도_포함한다() {
+        List<CommonCode> codes = commonCodeRepository.findByGroupCode("PET_SPECIES");
+
+        assertThat(codes).extracting("code").containsExactlyInAnyOrder("OTHER", "DOG", "CAT", "BIRD");
+    }
+
     private void insertGroup(String groupCode, String groupName, boolean active) {
         jdbcTemplate.update(
                 "INSERT INTO common_code_groups (group_code, group_name, is_active, created_at, updated_at) "

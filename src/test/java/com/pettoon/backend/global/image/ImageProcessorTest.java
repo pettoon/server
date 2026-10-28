@@ -22,36 +22,75 @@ class ImageProcessorTest {
     private final ImageProcessor processor = new ImageProcessor();
 
     @Test
-    void 사진은_가운데를_정사각형으로_잘라_맞춘다() throws IOException {
-        // 가로로 긴 사진: 왼쪽 빨강, 가운데 초록, 오른쪽 파랑. 가운데 정사각형(초록)만 남아야 한다
-        BufferedImage wide = new BufferedImage(300, 100, BufferedImage.TYPE_INT_RGB);
+    void 이미_2대1인_사진은_자르지_않고_크기만_맞춘다() throws IOException {
+        // 앱이 2:1로 자른 사진: 왼쪽 절반 빨강, 오른쪽 절반 파랑. 양끝 색이 그대로 남아야 한다
+        BufferedImage photo = new BufferedImage(400, 200, BufferedImage.TYPE_INT_RGB);
+        fill(photo, 0, 0, 200, 200, Color.RED);
+        fill(photo, 200, 0, 200, 200, Color.BLUE);
+
+        BufferedImage panel = processor.toPanel(encode(photo, "png"), 64, 32);
+
+        assertThat(panel.getWidth()).isEqualTo(64);
+        assertThat(panel.getHeight()).isEqualTo(32);
+        assertThat(panel.getRGB(1, 16) & 0xFFFFFF).isEqualTo(Color.RED.getRGB() & 0xFFFFFF);
+        assertThat(panel.getRGB(62, 16) & 0xFFFFFF).isEqualTo(Color.BLUE.getRGB() & 0xFFFFFF);
+    }
+
+    @Test
+    void 더_가로로_긴_사진은_가운데_2대1만_남긴다() throws IOException {
+        // 4:1 사진: 왼쪽 빨강 100, 가운데 초록 200, 오른쪽 파랑 100. 가운데 200×100(초록)만 남아야 한다
+        BufferedImage wide = new BufferedImage(400, 100, BufferedImage.TYPE_INT_RGB);
         fill(wide, 0, 0, 100, 100, Color.RED);
-        fill(wide, 100, 0, 100, 100, Color.GREEN);
-        fill(wide, 200, 0, 100, 100, Color.BLUE);
+        fill(wide, 100, 0, 200, 100, Color.GREEN);
+        fill(wide, 300, 0, 100, 100, Color.BLUE);
 
-        BufferedImage square = processor.toSquare(encode(wide, "png"), 64);
+        BufferedImage panel = processor.toPanel(encode(wide, "png"), 64, 32);
 
-        assertThat(square.getWidth()).isEqualTo(64);
-        assertThat(square.getHeight()).isEqualTo(64);
-        assertThat(square.getRGB(2, 2) & 0xFFFFFF).isEqualTo(Color.GREEN.getRGB() & 0xFFFFFF);
-        assertThat(square.getRGB(61, 61) & 0xFFFFFF).isEqualTo(Color.GREEN.getRGB() & 0xFFFFFF);
+        assertThat(panel.getRGB(1, 1) & 0xFFFFFF).isEqualTo(Color.GREEN.getRGB() & 0xFFFFFF);
+        assertThat(panel.getRGB(62, 30) & 0xFFFFFF).isEqualTo(Color.GREEN.getRGB() & 0xFFFFFF);
+    }
+
+    @Test
+    void 세로로_긴_사진은_가운데_띠만_남긴다() throws IOException {
+        // 100×300 사진: 위 빨강 125, 가운데 초록 50, 아래 파랑 125. 2:1이면 가운데 100×50(초록)만 남는다
+        BufferedImage tall = new BufferedImage(100, 300, BufferedImage.TYPE_INT_RGB);
+        fill(tall, 0, 0, 100, 125, Color.RED);
+        fill(tall, 0, 125, 100, 50, Color.GREEN);
+        fill(tall, 0, 175, 100, 125, Color.BLUE);
+
+        BufferedImage panel = processor.toPanel(encode(tall, "png"), 40, 20);
+
+        assertThat(panel.getRGB(20, 1) & 0xFFFFFF).isEqualTo(Color.GREEN.getRGB() & 0xFFFFFF);
+        assertThat(panel.getRGB(20, 18) & 0xFFFFFF).isEqualTo(Color.GREEN.getRGB() & 0xFFFFFF);
+    }
+
+    @Test
+    void 줄이기만_할_때도_비율에_맞춰_자른다() {
+        BufferedImage square = solid(100, 100, Color.GREEN);
+        fill(square, 0, 0, 100, 20, Color.RED);    // 2:1로 자르면 위 25행이 잘려 나간다
+
+        BufferedImage fitted = processor.fit(square, 50, 25);
+
+        assertThat(fitted.getWidth()).isEqualTo(50);
+        assertThat(fitted.getHeight()).isEqualTo(25);
+        assertThat(fitted.getRGB(25, 0) & 0xFFFFFF).isEqualTo(Color.GREEN.getRGB() & 0xFFFFFF);
     }
 
     @Test
     void 투명한_부분은_흰색이_된다() throws IOException {
-        BufferedImage transparent = new BufferedImage(40, 40, BufferedImage.TYPE_INT_ARGB);
+        BufferedImage transparent = new BufferedImage(40, 20, BufferedImage.TYPE_INT_ARGB);
 
-        BufferedImage square = processor.toSquare(encode(transparent, "png"), 16);
+        BufferedImage panel = processor.toPanel(encode(transparent, "png"), 16, 8);
 
-        assertThat(square.getRGB(8, 8) & 0xFFFFFF).isEqualTo(0xFFFFFF);
+        assertThat(panel.getRGB(8, 4) & 0xFFFFFF).isEqualTo(0xFFFFFF);
     }
 
     @Test
     void 읽을_수_없는_파일은_INVALID_IMAGE이다() {
-        assertThatThrownBy(() -> processor.toSquare(new byte[] {1, 2, 3, 4}, 64))
+        assertThatThrownBy(() -> processor.toPanel(new byte[] {1, 2, 3, 4}, 64, 32))
                 .isInstanceOfSatisfying(CustomException.class, e ->
                         assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.INVALID_IMAGE));
-        assertThatThrownBy(() -> processor.toSquare(new byte[0], 64))
+        assertThatThrownBy(() -> processor.toPanel(new byte[0], 64, 32))
                 .isInstanceOf(CustomException.class);
     }
 
@@ -60,25 +99,25 @@ class ImageProcessorTest {
         // 8000 x 8000 = 6400만 화소 (1비트 PNG라 파일은 작다)
         BufferedImage huge = new BufferedImage(8000, 8000, BufferedImage.TYPE_BYTE_BINARY);
 
-        assertThatThrownBy(() -> processor.toSquare(encode(huge, "png"), 64))
+        assertThatThrownBy(() -> processor.toPanel(encode(huge, "png"), 64, 32))
                 .isInstanceOfSatisfying(CustomException.class, e ->
                         assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.INVALID_IMAGE));
     }
 
     @Test
-    void 세로로_합치면_폭은_그대로이고_높이는_장수배이다() throws IOException {
-        BufferedImage red = solid(32, 32, new Color(220, 20, 20));
-        BufferedImage green = solid(32, 32, new Color(20, 220, 20));
-        BufferedImage blue = solid(32, 32, new Color(20, 20, 220));
+    void 세로로_합치면_폭은_그대로이고_높이는_각_높이의_합이다() throws IOException {
+        BufferedImage red = solid(32, 16, new Color(220, 20, 20));
+        BufferedImage green = solid(32, 16, new Color(20, 220, 20));
+        BufferedImage blue = solid(32, 16, new Color(20, 20, 220));
 
         byte[] jpeg = processor.mergeVertical(List.of(red, green, blue));
 
         BufferedImage merged = ImageIO.read(new ByteArrayInputStream(jpeg));
         assertThat(merged.getWidth()).isEqualTo(32);
-        assertThat(merged.getHeight()).isEqualTo(96);
-        assertThat(new Color(merged.getRGB(16, 16)).getRed()).isGreaterThan(180);
-        assertThat(new Color(merged.getRGB(16, 48)).getGreen()).isGreaterThan(180);
-        assertThat(new Color(merged.getRGB(16, 80)).getBlue()).isGreaterThan(180);
+        assertThat(merged.getHeight()).isEqualTo(48);
+        assertThat(new Color(merged.getRGB(16, 8)).getRed()).isGreaterThan(180);
+        assertThat(new Color(merged.getRGB(16, 24)).getGreen()).isGreaterThan(180);
+        assertThat(new Color(merged.getRGB(16, 40)).getBlue()).isGreaterThan(180);
     }
 
     @Test

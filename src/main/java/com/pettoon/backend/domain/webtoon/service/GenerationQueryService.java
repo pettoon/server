@@ -42,8 +42,43 @@ public class GenerationQueryService {
                 : List.of();
         String errorMessage = WebtoonGeneration.FAILED.equals(status) ? generation.getErrorMessage() : null;
 
+        WebtoonGeneration parent = generation.getParent();
         return new GenerationDetailResponse(generation.getId(), status, stageOf(generation), generation.getPrompt(),
-                cuts, errorMessage);
+                cuts, errorMessage, generation.getKind(), parent == null ? null : parent.getId(),
+                generation.getTargetCut(), beforeCutOf(generation), sourceImagesOf(generation));
+    }
+
+    /**
+     * 처음 생성 건이 완성됐을 때만 원본 사진의 임시 주소. 저장 전 수정(`원본 이미지 변경 후 수정`)의 이미지 선택 화면을
+     * 앱을 다시 연 뒤에도 그릴 수 있게 한다. 만화를 지워 파일 참조가 비워졌으면 빈 목록이다.
+     */
+    private List<String> sourceImagesOf(WebtoonGeneration generation) {
+        if (generation.isRevision() || !WebtoonGeneration.SUCCEEDED.equals(generation.getStatus())
+                || generation.getSourceImageUrls() == null) {
+            return List.of();
+        }
+        return generation.getSourceImageUrls().stream().map(storageService::presignGet).toList();
+    }
+
+    /**
+     * 수정 건이면 고치기 전 컷(원래 생성 건의 같은 컷)의 임시 주소. 결과 확인 화면의 `수정 전`에 쓴다.
+     * 수정 후를 골라(E-2 AFTER) 원래 건이 수정본 파일을 가리키게 되면 옛 컷 파일은 지워졌으므로 null이다.
+     */
+    private String beforeCutOf(WebtoonGeneration generation) {
+        WebtoonGeneration parent = generation.getParent();
+        Integer targetCut = generation.getTargetCut();
+        if (!generation.isRevision() || parent == null || targetCut == null) {
+            return null;
+        }
+        List<String> parentCuts = parent.getResultCutImageUrls();
+        int index = targetCut - 1;
+        if (parentCuts == null || index < 0 || index >= parentCuts.size()) {
+            return null;
+        }
+        String before = parentCuts.get(index);
+        List<String> revisedCuts = generation.getResultCutImageUrls();
+        boolean applied = revisedCuts != null && index < revisedCuts.size() && before.equals(revisedCuts.get(index));
+        return applied ? null : storageService.presignGet(before);
     }
 
     /** 처리 중일 때만, 이미지 생성을 시작한 뒤 흐른 시간으로 진행 단계를 추정한다. 저장하는 값이 아니다. */

@@ -122,11 +122,13 @@ public class GenerationController {
             summary = "만화 생성 요청",
             description = "B-2로 올린 사진 3장(sourceImageKeys)과 그림체로 3컷 만화 생성을 시작합니다. "
                     + "동물 사진인지 확인한 뒤 바로 generationId를 돌려주고, 만화는 뒤에서 만들어집니다. "
-                    + "기록 날짜는 요청한 날(한국 시간)로 정해집니다."
+                    + "기록 날짜는 요청한 날(한국 시간)로 정해집니다. 웹툰 상세의 재생성이면 replaceWebtoonId에 바꿀 만화 ID를 "
+                    + "보내고, 기록 날짜는 그 만화의 날짜가 됩니다(과거 날짜 가능). 기존 만화는 일기 저장(POST /api/webtoons)에서 "
+                    + "replaceExisting=true로 저장할 때 지워집니다."
     )
     @ApiResponse(responseCode = "200", description = "생성 시작 (status=PROCESSING)")
     @ApiResponse(responseCode = "400", description = "잘못된 입력, 내 사진이 아닌 키, 읽을 수 없는 사진")
-    @ApiResponse(responseCode = "404", description = "반려동물이 등록되지 않음 (4007)")
+    @ApiResponse(responseCode = "404", description = "반려동물이 등록되지 않음 (4007), 바꿀 만화가 내 만화가 아님 (4001)")
     @ApiResponse(responseCode = "422", description = "동물 사진이 아닌 컷이 있음 (4002, data.invalidCuts)")
     @ApiResponse(responseCode = "429", description = "하루(4003)·월(4004) 한도 초과 또는 단시간 과다 요청(4005)")
     @ApiResponse(responseCode = "503", description = "서비스 월 예산 초과(4006) 또는 처리 대기열이 가득 참(4009)")

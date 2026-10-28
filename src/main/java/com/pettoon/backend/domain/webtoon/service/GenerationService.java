@@ -6,8 +6,10 @@ import com.pettoon.backend.domain.pet.entity.Pet;
 import com.pettoon.backend.domain.user.entity.User;
 import com.pettoon.backend.domain.webtoon.dto.GenerationCreateRequest;
 import com.pettoon.backend.domain.webtoon.dto.GenerationCreateResponse;
+import com.pettoon.backend.domain.webtoon.entity.Webtoon;
 import com.pettoon.backend.domain.webtoon.entity.WebtoonGeneration;
 import com.pettoon.backend.domain.webtoon.repository.WebtoonGenerationRepository;
+import com.pettoon.backend.domain.webtoon.repository.WebtoonRepository;
 import com.pettoon.backend.global.ai.AiCallException;
 import com.pettoon.backend.global.ai.AnimalClassifier;
 import com.pettoon.backend.global.ai.PhotoCategory;
@@ -18,6 +20,7 @@ import com.pettoon.backend.global.storage.StorageService;
 import jakarta.persistence.EntityManager;
 import java.awt.image.BufferedImage;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
@@ -42,8 +45,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class GenerationService {
 
     private static final int SOURCE_COUNT = 3;
-    private static final int GENERATE_SIZE = 768;
-    private static final int CLASSIFY_SIZE = 512;
+
+    /**
+     * 사진은 가로:세로 2:1로 맞춘다. 앱의 자르기 프레임과 같은 비율이고, 생성 결과의 컷도 약 2:1이며,
+     * 3장을 세로로 이으면 생성 출력(1024×1536)과 같은 2:3이 된다.
+     */
+    private static final int GENERATE_WIDTH = 768;
+    private static final int GENERATE_HEIGHT = 384;
+    private static final int CLASSIFY_WIDTH = 512;
+    private static final int CLASSIFY_HEIGHT = 256;
 
     /** 사진을 한꺼번에 디코딩하는 요청 수. 큰 사진 여러 장이 동시에 메모리에 올라가는 것을 막는다. */
     private static final int PREPARE_PERMITS = 2;
@@ -53,6 +63,7 @@ public class GenerationService {
     private final StorageService storageService;
     private final EntityManager entityManager;
     private final WebtoonGenerationRepository generationRepository;
+    private final WebtoonRepository webtoonRepository;
     private final GenerationQuotaService quotaService;
     private final GenerationQuotaProperties quotaProperties;
     private final GenerationGuard guard;
@@ -67,6 +78,7 @@ public class GenerationService {
                              StorageService storageService,
                              EntityManager entityManager,
                              WebtoonGenerationRepository generationRepository,
+                             WebtoonRepository webtoonRepository,
                              GenerationQuotaService quotaService,
                              GenerationQuotaProperties quotaProperties,
                              GenerationGuard guard,
@@ -79,6 +91,7 @@ public class GenerationService {
         this.storageService = storageService;
         this.entityManager = entityManager;
         this.generationRepository = generationRepository;
+        this.webtoonRepository = webtoonRepository;
         this.quotaService = quotaService;
         this.quotaProperties = quotaProperties;
         this.guard = guard;
@@ -98,6 +111,7 @@ public class GenerationService {
 
         Long petId = generationRepository.findPetIdByUserId(userId)
                 .orElseThrow(() -> new CustomException(CustomErrorCode.PET_REQUIRED));
+        LocalDate replaceDate = replaceDateOf(userId, request.replaceWebtoonId());
 
         guard.checkRate(userId);
         guard.checkBudget();
@@ -111,7 +125,7 @@ public class GenerationService {
             log.warn("모르는 그림체라 기본 그림체({})로 만듭니다. style={}", GenerationPrompt.DEFAULT_STYLE, style);
         }
 
-        Reservation reservation = reserve(userId, petId, story, style, keys);
+        Reservation reservation = reserve(userId, petId, story, style, keys, replaceDate);
 
         try {
             jobRunner.submit(new GenerationJobRunner.Job(
@@ -128,10 +142,23 @@ public class GenerationService {
     private record Prepared(byte[] generateJpeg, byte[] classifyJpeg) {
     }
 
+    /**
+     * 웹툰 상세의 재생성이면 바꿀 만화의 기록 날짜. 기록 날짜는 원래 오늘만 되지만, 그 날짜의 만화를 바꾸는
+     * 재생성은 과거 날짜도 허용한다(2026-10-28 결정). 내 만화가 아니면 404이다.
+     */
+    private LocalDate replaceDateOf(Long userId, Long replaceWebtoonId) {
+        if (replaceWebtoonId == null) {
+            return null;
+        }
+        return webtoonRepository.findByIdAndUser_Id(replaceWebtoonId, userId)
+                .map(Webtoon::getRecordDate)
+                .orElseThrow(() -> new CustomException(CustomErrorCode.WEBTOON_NOT_FOUND));
+    }
+
     private record Reservation(Long generationId, long remainingToday, long remainingThisMonth) {
     }
 
-    /** 사진 3장을 내려받아 정사각형으로 맞추고, 생성용(768)과 판별용(512)으로 각각 세로로 합친다. */
+    /** 사진 3장을 내려받아 2:1로 맞추고, 생성용(768×384)과 판별용(512×256)으로 각각 세로로 합친다. */
     private Prepared prepareImages(List<String> keys) {
         for (String key : keys) {
             if (!storageService.exists(key)) {
@@ -149,12 +176,13 @@ public class GenerationService {
             throw new CustomException(CustomErrorCode.GENERATION_BUSY);
         }
         try {
-            List<BufferedImage> squares = keys.stream()
-                    .map(key -> imageProcessor.toSquare(storageService.get(key), GENERATE_SIZE))
+            List<BufferedImage> photos = keys.stream()
+                    .map(key -> imageProcessor.toPanel(storageService.get(key), GENERATE_WIDTH, GENERATE_HEIGHT))
                     .toList();
-            byte[] generateJpeg = imageProcessor.mergeVertical(squares);
-            byte[] classifyJpeg = imageProcessor.mergeVertical(
-                    squares.stream().map(square -> imageProcessor.scale(square, CLASSIFY_SIZE)).toList());
+            byte[] generateJpeg = imageProcessor.mergeVertical(photos);
+            byte[] classifyJpeg = imageProcessor.mergeVertical(photos.stream()
+                    .map(photo -> imageProcessor.fit(photo, CLASSIFY_WIDTH, CLASSIFY_HEIGHT))
+                    .toList());
             return new Prepared(generateJpeg, classifyJpeg);
         } finally {
             prepareGate.release();
@@ -182,9 +210,10 @@ public class GenerationService {
 
     /**
      * 사용자 행을 잠근 채로 한도를 확인하고 생성 건을 저장한다. 같은 사용자가 동시에 요청해도 한도를 넘지 않는다.
-     * 월 한도를 먼저 확인한다.
+     * 월 한도를 먼저 확인한다. 기록 날짜는 재생성이면 바꿀 만화의 날짜, 아니면 오늘(한국 시간)이다.
      */
-    private Reservation reserve(Long userId, Long petId, String story, String style, List<String> keys) {
+    private Reservation reserve(Long userId, Long petId, String story, String style, List<String> keys,
+                                LocalDate replaceDate) {
         return transaction.execute(status -> {
             Pet pet = entityManager.getReference(Pet.class, petId);
             User user = generationRepository.findUserForUpdate(userId)
@@ -200,8 +229,9 @@ public class GenerationService {
             }
 
             LocalDateTime now = LocalDateTime.now(clock);
+            LocalDate recordDate = replaceDate == null ? now.toLocalDate() : replaceDate;
             WebtoonGeneration generation = generationRepository.save(WebtoonGeneration.create(
-                    user, pet, story, style, keys, now.toLocalDate(), now));
+                    user, pet, story, style, keys, recordDate, now));
             return new Reservation(generation.getId(),
                     quotaProperties.dailyLimit() - usedToday - 1,
                     quotaProperties.monthlyLimit() - usedThisMonth - 1);

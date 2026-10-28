@@ -34,6 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -86,9 +87,10 @@ class WebtoonSaveServiceTest {
         when(storageService.presignGet(MERGED)).thenReturn("https://signed/merged");
     }
 
-    private static CommonCode tag(String code) {
+    private static CommonCode tag(String code, String name) {
         CommonCode commonCode = mock(CommonCode.class);
         when(commonCode.getCode()).thenReturn(code);
+        lenient().when(commonCode.getCodeName()).thenReturn(name);
         return commonCode;
     }
 
@@ -123,7 +125,8 @@ class WebtoonSaveServiceTest {
     void 글을_보내면_앞뒤_공백을_지워_쓰고_태그는_중복을_없애고_순서를_지킨다() {
         stubOwnedGeneration(succeededGeneration(OCT_28));
         stubSave();
-        List<CommonCode> tags = List.of(tag("HAPPY"), tag("CALM"), tag("SLEEPY"));   // when() 안에서 만들면 스텁이 겹친다
+        // when() 안에서 만들면 스텁이 겹친다
+        List<CommonCode> tags = List.of(tag("HAPPY", "행복"), tag("CALM", "평온"), tag("SLEEPY", "졸림"));
         when(commonCodeRepository.findByActiveTrueAndGroupCodeInOrderByGroupCodeAscSortOrderAscIdAsc(List.of("WEBTOON_TAG")))
                 .thenReturn(tags);
 
@@ -132,12 +135,13 @@ class WebtoonSaveServiceTest {
 
         assertThat(response.content()).isEqualTo("오늘은 행복");
         assertThat(response.hashtags()).containsExactly("CALM", "HAPPY");
+        assertThat(response.hashtagNames()).containsExactly("평온", "행복");
     }
 
     @Test
     void 공통코드에_없는_태그가_있으면_400이고_저장하지_않는다() {
         stubOwnedGeneration(succeededGeneration(OCT_28));
-        List<CommonCode> tags = List.of(tag("HAPPY"));
+        List<CommonCode> tags = List.of(tag("HAPPY", "행복"));
         when(commonCodeRepository.findByActiveTrueAndGroupCodeInOrderByGroupCodeAscSortOrderAscIdAsc(List.of("WEBTOON_TAG")))
                 .thenReturn(tags);
 
