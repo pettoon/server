@@ -47,6 +47,7 @@ public enum CustomErrorCode {
     GENERATION_BUSY(SERVICE_UNAVAILABLE, 4009, "지금 만화를 만드는 요청이 많아요. 잠시 후 다시 시도해주세요."),
     AI_SERVICE_ERROR(BAD_GATEWAY, 4010, "사진을 확인하지 못했어요. 잠시 후 다시 시도해주세요."),
     GENERATION_NOT_FOUND(NOT_FOUND, 4011, "만화 생성 내역을 찾을 수 없습니다."),
+    GENERATION_NOT_CANCELABLE(CONFLICT, 4012, "이미 끝난 생성은 중단할 수 없어요."),
 
     // Album (5xxx)
     ALBUM_NOT_FOUND(NOT_FOUND, 5001, "앨범을 찾을 수 없습니다.");

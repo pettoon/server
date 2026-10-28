@@ -17,6 +17,15 @@ public interface WebtoonGenerationRepository extends JpaRepository<WebtoonGenera
     /** 내 생성 건만 조회한다. 남의 것이면 비어 있다. */
     Optional<WebtoonGeneration> findByIdAndUser_Id(Long id, Long userId);
 
+    /** 상태를 바꾸기 전에 행을 잠그고 가져온다. 중단(D-3)과 작업의 호출 직전 확인이 서로 엇갈리지 않게 한다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select g from WebtoonGeneration g where g.id = :id and g.user.id = :userId")
+    Optional<WebtoonGeneration> findByIdAndUserIdForUpdate(@Param("id") Long id, @Param("userId") Long userId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select g from WebtoonGeneration g where g.id = :id")
+    Optional<WebtoonGeneration> findByIdForUpdate(@Param("id") Long id);
+
     /** from 이상 to 미만에 이미지 생성 API를 호출한 건수. 호출 전에 끝난 건(ai_requested_at이 NULL)은 세지 않는다. */
     long countByUser_IdAndAiRequestedAtGreaterThanEqualAndAiRequestedAtLessThan(
             Long userId, LocalDateTime from, LocalDateTime to);

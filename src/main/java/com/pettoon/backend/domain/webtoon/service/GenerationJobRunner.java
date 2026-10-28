@@ -9,6 +9,8 @@ import com.pettoon.backend.global.storage.StorageService;
 import com.pettoon.backend.global.storage.UploadProperties;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.RejectedExecutionException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -39,6 +41,7 @@ public class GenerationJobRunner {
     private final UploadProperties uploadProperties;
     private final WebtoonGenerationRepository generationRepository;
     private final TransactionTemplate transaction;
+    private final Set<Long> calling = ConcurrentHashMap.newKeySet();
 
     public GenerationJobRunner(@Qualifier("generationExecutor") TaskExecutor executor,
                                ImageGenerator imageGenerator,
@@ -61,7 +64,38 @@ public class GenerationJobRunner {
         executor.execute(() -> run(job));
     }
 
+    /** 이미지 생성 API를 호출 중인(호출을 시작했고 아직 끝나지 않은) 생성 건. 서버 한 대 기준의 메모리 값이다. */
+    public boolean isCalling(Long generationId) {
+        return calling.contains(generationId);
+    }
+
+    /**
+     * 호출 직전에 아직 처리 중인지 확인한다. 중단된 건이면 호출하지 않아 비용이 나가지 않는다.
+     * 행을 잠근 채로 호출 중 표시를 하므로, 같은 시점의 중단 요청과 엇갈리지 않는다.
+     */
+    private boolean beginCall(Long generationId) {
+        Boolean go = transaction.execute(status -> {
+            WebtoonGeneration generation = generationRepository.findByIdForUpdate(generationId).orElse(null);
+            if (generation == null || !generation.isProcessing()) {
+                return false;
+            }
+            calling.add(generationId);
+            return true;
+        });
+        return Boolean.TRUE.equals(go);
+    }
+
     void run(Job job) {
+        try {
+            if (!beginCall(job.generationId())) {
+                log.info("호출 전에 중단된 생성 건이라 이미지 생성을 하지 않습니다. generationId={}", job.generationId());
+                return;
+            }
+        } catch (RuntimeException e) {
+            log.error("생성 시작 확인 중 오류 generationId={}", job.generationId(), e);
+            fail(job, MESSAGE_FAILED);
+            return;
+        }
         List<String> uploaded = new ArrayList<>();
         try {
             byte[] png = imageGenerator.generate(job.mergedJpeg(), job.prompt());
@@ -79,7 +113,7 @@ public class GenerationJobRunner {
             }
 
             Boolean saved = transaction.execute(status -> {
-                WebtoonGeneration generation = generationRepository.findById(job.generationId()).orElse(null);
+                WebtoonGeneration generation = generationRepository.findByIdForUpdate(job.generationId()).orElse(null);
                 if (generation == null || !generation.isProcessing()) {
                     return false;   // 그 사이 중단(취소)된 건
                 }
@@ -99,6 +133,8 @@ public class GenerationJobRunner {
             log.error("만화 생성 처리 중 오류 generationId={}", job.generationId(), e);
             fail(job, MESSAGE_FAILED);
             deleteQuietly(uploaded);
+        } finally {
+            calling.remove(job.generationId());
         }
     }
 
@@ -109,7 +145,7 @@ public class GenerationJobRunner {
 
     private void fail(Job job, String message) {
         try {
-            transaction.executeWithoutResult(status -> generationRepository.findById(job.generationId())
+            transaction.executeWithoutResult(status -> generationRepository.findByIdForUpdate(job.generationId())
                     .filter(WebtoonGeneration::isProcessing)
                     .ifPresent(generation -> generation.markFailed(message)));
         } catch (RuntimeException e) {

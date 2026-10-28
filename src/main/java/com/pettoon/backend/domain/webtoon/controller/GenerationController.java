@@ -3,6 +3,8 @@ package com.pettoon.backend.domain.webtoon.controller;
 import com.pettoon.backend.domain.webtoon.dto.GenerationCreateRequest;
 import com.pettoon.backend.domain.webtoon.dto.GenerationCreateResponse;
 import com.pettoon.backend.domain.webtoon.dto.GenerationDetailResponse;
+import com.pettoon.backend.domain.webtoon.dto.GenerationStatusResponse;
+import com.pettoon.backend.domain.webtoon.service.GenerationCancelService;
 import com.pettoon.backend.domain.webtoon.service.GenerationQueryService;
 import com.pettoon.backend.domain.webtoon.service.GenerationService;
 import com.pettoon.backend.global.common.BaseResponse;
@@ -33,6 +35,23 @@ public class GenerationController {
 
     private final GenerationService generationService;
     private final GenerationQueryService generationQueryService;
+    private final GenerationCancelService generationCancelService;
+
+    @Operation(
+            summary = "만화 생성 중단",
+            description = "처리 중인 생성을 중단합니다(status=CANCELED). 이미지 생성 API를 아직 호출하기 전이면 오늘·이번 달 "
+                    + "횟수에서 빠지고, 이미 호출 중이면 횟수에 남습니다. 이미 중단된 건은 그대로 CANCELED를 돌려줍니다."
+    )
+    @ApiResponse(responseCode = "200", description = "중단됨")
+    @ApiResponse(responseCode = "404", description = "내 생성 내역이 아님 (4011)")
+    @ApiResponse(responseCode = "409", description = "이미 성공 또는 실패로 끝남 (4012)")
+    @PostMapping("/{generationId}/cancel")
+    public ResponseEntity<BaseResponse<GenerationStatusResponse>> cancel(
+            @AuthenticationPrincipal Long userId,
+            @PathVariable Long generationId
+    ) {
+        return ResponseEntity.ok(BaseResponse.success(generationCancelService.cancel(userId, generationId)));
+    }
 
     @Operation(
             summary = "만화 생성 상태 조회",

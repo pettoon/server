@@ -115,6 +115,14 @@ public class WebtoonGeneration extends BaseEntity {
         this.errorMessage = errorMessage;
     }
 
+    public boolean isCanceled() {
+        return CANCELED.equals(status);
+    }
+
+    public void markCanceled() {
+        this.status = CANCELED;
+    }
+
     /** 이미지 생성 API를 호출하지 못하고 끝난 건은 한도에서 뺀다. */
     public void clearAiRequest() {
         this.aiRequestedAt = null;

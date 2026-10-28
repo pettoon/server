@@ -38,6 +38,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -81,7 +82,7 @@ class GenerationJobRunnerTest {
     @Test
     void 성공하면_합성_원본과_컷_3장을_올리고_SUCCEEDED로_저장한다() throws IOException {
         when(imageGenerator.generate(JOB.mergedJpeg(), "prompt")).thenReturn(resultPng());
-        when(generationRepository.findById(77L)).thenReturn(Optional.of(generation));
+        when(generationRepository.findByIdForUpdate(77L)).thenReturn(Optional.of(generation));
 
         runner.run(JOB);
 
@@ -100,7 +101,7 @@ class GenerationJobRunnerTest {
     @Test
     void 안전_정책으로_거부되면_안내_문구와_함께_FAILED가_되고_한도에는_남는다() {
         when(imageGenerator.generate(any(), anyString())).thenThrow(new AiCallException("blocked", 400, true));
-        when(generationRepository.findById(77L)).thenReturn(Optional.of(generation));
+        when(generationRepository.findByIdForUpdate(77L)).thenReturn(Optional.of(generation));
 
         runner.run(JOB);
 
@@ -113,7 +114,7 @@ class GenerationJobRunnerTest {
     @Test
     void 일반_호출_실패는_일반_문구로_FAILED가_된다() {
         when(imageGenerator.generate(any(), anyString())).thenThrow(new AiCallException("down", 503, false));
-        when(generationRepository.findById(77L)).thenReturn(Optional.of(generation));
+        when(generationRepository.findByIdForUpdate(77L)).thenReturn(Optional.of(generation));
 
         runner.run(JOB);
 
@@ -124,7 +125,7 @@ class GenerationJobRunnerTest {
     @Test
     void 업로드_도중_실패하면_이미_올린_파일을_지우고_FAILED가_된다() throws IOException {
         when(imageGenerator.generate(any(), anyString())).thenReturn(resultPng());
-        when(generationRepository.findById(77L)).thenReturn(Optional.of(generation));
+        when(generationRepository.findByIdForUpdate(77L)).thenReturn(Optional.of(generation));
         lenient().doThrow(new CustomException(CustomErrorCode.STORAGE_ERROR))
                 .when(storageService).put(eq("dev/webtoon-result/1/77/cut-2.png"), any(), anyString());
 
@@ -137,15 +138,46 @@ class GenerationJobRunnerTest {
     }
 
     @Test
-    void 처리_중에_중단된_건은_결과를_버리고_올린_파일을_지운다() throws IOException {
-        generation.markFailed("중단");
-        when(imageGenerator.generate(any(), anyString())).thenReturn(resultPng());
-        when(generationRepository.findById(77L)).thenReturn(Optional.of(generation));
+    void 호출_전에_중단된_건은_이미지_생성을_호출하지_않는다() {
+        generation.markCanceled();
+        when(generationRepository.findByIdForUpdate(77L)).thenReturn(Optional.of(generation));
 
         runner.run(JOB);
 
-        assertThat(generation.getStatus()).isEqualTo("FAILED");
+        verifyNoInteractions(imageGenerator);
+        verifyNoInteractions(storageService);
+        assertThat(generation.getStatus()).isEqualTo("CANCELED");
+        assertThat(runner.isCalling(77L)).isFalse();
+    }
+
+    @Test
+    void 호출하는_동안에만_호출_중으로_표시된다() throws IOException {
+        when(generationRepository.findByIdForUpdate(77L)).thenReturn(Optional.of(generation));
+        boolean[] callingDuringCall = new boolean[1];
+        when(imageGenerator.generate(any(), anyString())).thenAnswer(invocation -> {
+            callingDuringCall[0] = runner.isCalling(77L);
+            return resultPng();
+        });
+
+        runner.run(JOB);
+
+        assertThat(callingDuringCall[0]).isTrue();
+        assertThat(runner.isCalling(77L)).isFalse();
+    }
+
+    @Test
+    void 호출_중에_중단된_건은_결과를_버리고_올린_파일을_지운다() throws IOException {
+        when(imageGenerator.generate(any(), anyString())).thenAnswer(invocation -> {
+            generation.markCanceled();   // 호출하는 동안 사용자가 중단
+            return resultPng();
+        });
+        when(generationRepository.findByIdForUpdate(77L)).thenReturn(Optional.of(generation));
+
+        runner.run(JOB);
+
+        assertThat(generation.getStatus()).isEqualTo("CANCELED");
         assertThat(generation.getResultImageUrl()).isNull();
+        assertThat(generation.getAiRequestedAt()).as("호출했으니 한도에 남는다").isNotNull();
         for (String name : List.of("merged", "cut-1", "cut-2", "cut-3")) {
             verify(storageService).delete("dev/webtoon-result/1/77/" + name + ".png");
         }

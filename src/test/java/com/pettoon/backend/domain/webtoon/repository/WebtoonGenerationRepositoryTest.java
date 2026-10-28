@@ -68,6 +68,17 @@ class WebtoonGenerationRepositoryTest {
     }
 
     @Test
+    void 행을_잠그고_가져오는_조회도_내_것만_돌려준다() {
+        Long id = jdbcTemplate.queryForObject(
+                "SELECT MIN(id) FROM webtoon_generations WHERE user_id = ?", Long.class, userId);
+
+        assertThat(repository.findByIdAndUserIdForUpdate(id, userId)).isPresent();
+        assertThat(repository.findByIdAndUserIdForUpdate(id, otherUserId)).isEmpty();
+        assertThat(repository.findByIdForUpdate(id)).isPresent();
+        assertThat(repository.findByIdForUpdate(999_999L)).isEmpty();
+    }
+
+    @Test
     void 반려동물은_ID만_읽는다() {
         assertThat(repository.findPetIdByUserId(userId)).isPresent();
         assertThat(repository.findPetIdByUserId(999_999L)).isEmpty();

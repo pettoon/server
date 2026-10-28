@@ -2,6 +2,8 @@ package com.pettoon.backend.domain.webtoon.controller;
 
 import com.pettoon.backend.domain.webtoon.dto.GenerationCreateResponse;
 import com.pettoon.backend.domain.webtoon.dto.GenerationDetailResponse;
+import com.pettoon.backend.domain.webtoon.dto.GenerationStatusResponse;
+import com.pettoon.backend.domain.webtoon.service.GenerationCancelService;
 import com.pettoon.backend.domain.webtoon.service.GenerationQueryService;
 import com.pettoon.backend.domain.webtoon.service.GenerationService;
 import com.pettoon.backend.global.exception.CustomErrorCode;
@@ -44,6 +46,9 @@ class GenerationControllerTest {
 
     @Mock
     private GenerationQueryService generationQueryService;
+
+    @Mock
+    private GenerationCancelService generationCancelService;
 
     @InjectMocks
     private GenerationController controller;
@@ -91,6 +96,20 @@ class GenerationControllerTest {
                 .andExpect(jsonPath("$.data.prompt").value("산책"))
                 .andExpect(jsonPath("$.data.cuts.length()").value(3))
                 .andExpect(jsonPath("$.data.cuts[0]").value("https://signed/1"));
+    }
+
+    @Test
+    void 생성을_중단하면_CANCELED를_돌려주고_끝난_건은_409이다() throws Exception {
+        when(generationCancelService.cancel(USER_ID, 6L)).thenReturn(new GenerationStatusResponse(6L, "CANCELED"));
+        when(generationCancelService.cancel(USER_ID, 7L))
+                .thenThrow(new CustomException(CustomErrorCode.GENERATION_NOT_CANCELABLE));
+
+        mockMvc.perform(post("/api/webtoon-generations/6/cancel"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CANCELED"));
+        mockMvc.perform(post("/api/webtoon-generations/7/cancel"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(4012));
     }
 
     @Test
