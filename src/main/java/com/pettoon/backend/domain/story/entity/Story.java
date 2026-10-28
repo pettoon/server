@@ -41,4 +41,34 @@ public class Story extends BaseEntity {
 
     @Column(name = "visibility", nullable = false, length = 20)
     private String visibility;
+
+    public static final String PUBLIC = "PUBLIC";
+    public static final String FRIENDS = "FRIENDS";
+
+    public static Story create(User user, Webtoon webtoon, List<String> originalImageKeys, String content,
+                               String visibility) {
+        Story story = new Story();
+        story.user = user;
+        story.webtoon = webtoon;
+        story.sourceImageUrls = new ArrayList<>(originalImageKeys);
+        story.content = content;
+        story.visibility = visibility;
+        return story;
+    }
+
+    public void changeWebtoon(Webtoon webtoon) {
+        this.webtoon = webtoon;
+    }
+
+    public void changeOriginalImages(List<String> originalImageKeys) {
+        this.sourceImageUrls = new ArrayList<>(originalImageKeys);
+    }
+
+    public void changeContent(String content) {
+        this.content = content;
+    }
+
+    public void changeVisibility(String visibility) {
+        this.visibility = visibility;
+    }
 }

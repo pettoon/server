@@ -1,6 +1,7 @@
 
 package com.pettoon.backend.domain.user.controller;
 
+import com.pettoon.backend.domain.story.service.StoryManageService;
 import com.pettoon.backend.domain.user.dto.*;
 import com.pettoon.backend.global.common.BaseResponse;
 
@@ -10,15 +11,21 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
+import lombok.RequiredArgsConstructor;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 @Tag(name = "User", description = "사용자 마이페이지 및 프로필 API")
 @SecurityRequirement(name = "bearerAuth")
 @RestController
+@RequiredArgsConstructor
 @RequestMapping("/api/users")
 public class UserController {
+
+    private final StoryManageService storyManageService;
 
     @Operation(
             summary = "활동 통계 조회",
@@ -118,8 +125,19 @@ public class UserController {
     )
     @ApiResponse(responseCode = "200", description = "내 스토리 목록 조회 성공")
     @GetMapping("/me/stories")
-    public ResponseEntity<BaseResponse<UserStoryListResponse>> getMyStories() {
-        return notImplemented();
+    public ResponseEntity<BaseResponse<UserStoryListResponse>> getMyStories(
+            @AuthenticationPrincipal Long userId,
+
+            @Parameter(description = "정렬. 지금은 LATEST(최신순)만 지원하고 생략하면 LATEST", example = "LATEST")
+            @RequestParam(required = false) String sort,
+
+            @Parameter(description = "다음 페이지 조회 커서(이전 응답의 nextCursor)", example = "12")
+            @RequestParam(required = false) Long cursor,
+
+            @Parameter(description = "한 번에 가져올 개수 (1~50, 기본 20)", example = "20")
+            @RequestParam(required = false) Integer size
+    ) {
+        return ResponseEntity.ok(BaseResponse.success(storyManageService.getMyStories(userId, sort, cursor, size)));
     }
 
     @Operation(

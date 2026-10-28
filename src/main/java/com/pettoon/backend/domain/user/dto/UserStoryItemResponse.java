@@ -9,10 +9,13 @@ public record UserStoryItemResponse(
         Long storyId,
 
         @Schema(
-                description = "스토리 이미지 URL",
+                description = "스토리에 연결된 웹툰 이미지 URL(임시 주소)",
                 example = "https://example.com/story.jpg"
         )
         String imageUrl,
+
+        @Schema(description = "공개 범위 (PUBLIC, FRIENDS)", example = "PUBLIC")
+        String visibility,
 
         @Schema(
                 description = "스토리 작성 일시",

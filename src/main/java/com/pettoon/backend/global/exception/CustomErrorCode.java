@@ -56,6 +56,9 @@ public enum CustomErrorCode {
     REVISION_NOT_ALLOWED(CONFLICT, 4018, "수정한 결과는 다시 수정할 수 없어요."),
     REVISION_ALREADY_SELECTED(CONFLICT, 4019, "이미 선택을 마친 수정이에요."),
 
+    // Story (6xxx)
+    STORY_NOT_FOUND(NOT_FOUND, 6001, "스토리를 찾을 수 없습니다."),
+
     // Album (5xxx)
     ALBUM_NOT_FOUND(NOT_FOUND, 5001, "앨범을 찾을 수 없습니다.");
 

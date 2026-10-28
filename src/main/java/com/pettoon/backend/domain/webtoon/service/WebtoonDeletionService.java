@@ -1,6 +1,7 @@
 package com.pettoon.backend.domain.webtoon.service;
 
 import com.pettoon.backend.domain.story.entity.Story;
+import com.pettoon.backend.domain.story.service.StoryDeletionService;
 import com.pettoon.backend.domain.webtoon.entity.Webtoon;
 import com.pettoon.backend.domain.webtoon.entity.WebtoonGeneration;
 import com.pettoon.backend.global.storage.AfterCommitStorageCleaner;
@@ -26,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class WebtoonDeletionService {
 
     private final EntityManager entityManager;
+    private final StoryDeletionService storyDeletionService;
     private final AfterCommitStorageCleaner storageCleaner;
 
     /** 만화와 연결된 스토리(좋아요·댓글 포함)를 지우고, 함께 지워진 스토리 수를 돌려준다. */
@@ -61,21 +63,8 @@ public class WebtoonDeletionService {
                 .getResultList();
         stories.forEach(story -> addAll(files, story.getSourceImageUrls()));
 
-        if (!stories.isEmpty()) {
-            List<Long> storyIds = stories.stream().map(Story::getId).toList();
-            List<Long> commentIds = entityManager
-                    .createQuery("select c.id from StoryComment c where c.story.id in :storyIds", Long.class)
-                    .setParameter("storyIds", storyIds)
-                    .getResultList();
-            if (!commentIds.isEmpty()) {
-                execute("delete from StoryCommentLike l where l.comment.id in :ids", "ids", commentIds);
-                execute("delete from StoryComment c where c.id in :ids and c.parentComment is not null",
-                        "ids", commentIds);
-                execute("delete from StoryComment c where c.id in :ids", "ids", commentIds);
-            }
-            execute("delete from StoryLike l where l.story.id in :ids", "ids", storyIds);
-            execute("delete from Story s where s.id in :ids", "ids", storyIds);
-        }
+        // 스토리·댓글·좋아요 삭제는 스토리 삭제와 같은 규칙을 쓴다. 파일은 아래에서 만화 파일과 함께 정리한다.
+        storyDeletionService.deleteChain(stories.stream().map(Story::getId).toList());
 
         // 실제 DB에는 ON DELETE CASCADE가 있지만, DB 설정과 상관없이 같은 결과가 되도록 직접 지운다.
         execute("delete from AlbumWebtoon aw where aw.webtoon.id in :ids", "ids", List.of(webtoonId));
