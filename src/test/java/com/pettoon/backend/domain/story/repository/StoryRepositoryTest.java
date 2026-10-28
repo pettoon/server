@@ -67,6 +67,60 @@ class StoryRepositoryTest {
     }
 
     @Test
+    void 전체_피드는_전체_공개만_최신순으로_작성자와_만화를_함께_읽는다() {
+        JdbcTestData data = new JdbcTestData(jdbcTemplate);
+        long friendsOnly = data.insertStory(otherUserId, webtoonId, "FRIENDS");
+
+        List<Story> feed = storyRepository.findPublicFeed(Long.MAX_VALUE, PageRequest.of(0, 10));
+
+        assertThat(feed).extracting(Story::getId)
+                .containsExactly(othersStoryId, myStoryIds.get(2), myStoryIds.get(1), myStoryIds.get(0))
+                .doesNotContain(friendsOnly);
+        assertThat(feed.get(1).getUser().getId()).isEqualTo(userId);
+        assertThat(feed.get(1).getWebtoon().getImageUrl()).isEqualTo("dev/w/m.png");
+    }
+
+    @Test
+    void 전체_피드는_커서_뒤만_읽고_크기만큼만_자른다() {
+        List<Story> page = storyRepository.findPublicFeed(myStoryIds.get(2), PageRequest.of(0, 1));
+
+        assertThat(page).extracting(Story::getId).containsExactly(myStoryIds.get(1));
+    }
+
+    @Test
+    void 친구_피드는_내가_팔로우한_사람의_스토리만_공개_범위와_상관없이_읽는다() {
+        JdbcTestData data = new JdbcTestData(jdbcTemplate);
+        long thirdUserId = data.insertUser(900000003L);
+        long thirdPetId = data.insertPet(thirdUserId);
+        long thirdWebtoonId = data.insertWebtoon(thirdUserId, thirdPetId, LocalDate.of(2026, 10, 28), "dev/w/t.png", false);
+        long thirdStory = data.insertStory(thirdUserId, thirdWebtoonId);
+        long friendsOnly = data.insertStory(otherUserId, webtoonId, "FRIENDS");
+        data.insertFollow(userId, otherUserId); // 나는 other만 팔로우한다
+
+        List<Story> feed = storyRepository.findFriendFeed(userId, Long.MAX_VALUE, PageRequest.of(0, 10));
+
+        assertThat(feed).extracting(Story::getId).containsExactly(friendsOnly, othersStoryId);
+        assertThat(feed).extracting(Story::getId).doesNotContain(thirdStory)
+                .doesNotContainAnyElementsOf(myStoryIds);
+
+        List<Story> afterCursor = storyRepository.findFriendFeed(userId, friendsOnly, PageRequest.of(0, 10));
+        assertThat(afterCursor).extracting(Story::getId).containsExactly(othersStoryId);
+    }
+
+    @Test
+    void 팔로우한_사람이_없으면_친구_피드는_비어_있다() {
+        assertThat(storyRepository.findFriendFeed(userId, Long.MAX_VALUE, PageRequest.of(0, 10))).isEmpty();
+    }
+
+    @Test
+    void 작성자들의_반려동물을_읽는다() {
+        assertThat(storyRepository.findPetsByUserIds(List.of(userId, otherUserId)))
+                .extracting(pet -> pet.getUser().getId()).containsExactlyInAnyOrder(userId, otherUserId);
+        assertThat(storyRepository.findPetsByUserIds(List.of(otherUserId)))
+                .extracting(pet -> pet.getUser().getId()).containsExactly(otherUserId);
+    }
+
+    @Test
     void 개수와_소유자별_조회는_내_것만_다룬다() {
         assertThat(storyRepository.countByUser_Id(userId)).isEqualTo(3);
         assertThat(storyRepository.countByUser_Id(otherUserId)).isEqualTo(1);

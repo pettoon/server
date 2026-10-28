@@ -259,11 +259,11 @@ W-03의 `다음`(Draft의 `만화 확정`)은 화면 이동만 있고 서버 상
 
 | # | API | 용도 | 요청 (주요) | 응답 (주요) | 테이블 | 상태 |
 |---|---|---|---|---|---|---|
-| H-1 | `GET /stories/feed` | 커뮤니티 피드 (**전체 탭**, 친구 탭) | `scope`(`ALL`=전체 공개 스토리, `FRIENDS`=친구), `cursor`, `size` | `items[]`(id, author, imageUrl, content, createdAt, likeCount, commentCount, likedByMe, `originalImageUrls`(원본 비공개가 아닐 때만)) | stories, users, story_likes, story_comments | 보완. **비회원은 전체 공개만 조회 가능**(토큰 없이 호출). 친구 피드는 follows 필요 |
+| H-1 | `GET /stories/feed` | 커뮤니티 피드 (**전체 탭**, 친구 탭) | `scope`(`ALL`=전체 공개 스토리, `FRIENDS`=친구), `cursor`, `size` | `items[]`(id, author, imageUrl, content, createdAt, likeCount, commentCount, likedByMe, `originalImageUrls`(원본 비공개가 아닐 때만)) | stories, users, story_likes, story_comments | 보완. **비회원은 전체 공개만 조회 가능**(토큰 없이 호출). 친구 피드는 follows 필요. **구현됨(2026-10-28)**: 탭마다 주소를 나눴음. 전체 탭 `GET /api/stories`(전체 공개만), 친구 탭 `GET /api/stories/friends`(내가 팔로우하는 사용자의 스토리, 전체 공개와 친구 공개, 내 스토리 제외). 둘 다 `cursor`(이전 응답의 `nextCursor`=마지막 스토리 ID), `size`(기본 10, 1~50, 벗어나면 `400`). 최신순. 응답 `stories[]`(`storyId`, `petId`, `petName`, `profileImageUrl`, `imageUrl`(임시 주소), `content`, `likeCount`, `commentCount`(답글 포함), `isLiked`, `createdAt`), `hasNext`, `nextCursor`. 작성자 표시는 반려동물 이름·프로필 사진(`author` 객체 없음). 반려동물이 없는 작성자는 `petId`·`petName`·`profileImageUrl`이 `null`. **미반영**: `originalImageUrls`(목록에는 내리지 않음), 비회원 접근(지금은 토큰 필요. 비회원 공개는 후속) |
 | H-2 | `GET /users/discover` | 탐색 탭 목록 | `sort`(추천, 인기, 신규), `cursor` | `users[]`(id, nickname, pet 요약, isFollowing) | users, pets, follows | 보완. **추천=팔로워 10명 이상, 신규=가입 7일 이내**(확정). 인기도 `팔로워 10명`으로 답변받았는데 추천과 같은 조건이라 구분 확인 필요(남은 질문 3) |
 | H-3 | `GET /users/search` | 닉네임으로 친구 찾기 | `nickname`, `cursor` | `users[]` | users, pets | 가능. 닉네임 중복 허용이라 동명 사용자가 여러 명 나올 수 있음 |
 | H-4 | `POST /users/{userId}/follow`, `DELETE /users/{userId}/follow` | 팔로우, 팔로잉 취소 | - | `isFollowing` | **follows (없음)** | 보완. 테이블 신설. 일단 단방향 팔로우로 구현(변경될 수 있음) |
-| H-5 | `POST /stories/{id}/likes`, `DELETE /stories/{id}/likes` | 좋아요, 취소 | - | `liked`, `likeCount` | story_likes | 가능. `(story_id, user_id)` 유니크 있음 |
+| H-5 | `POST /stories/{id}/likes`, `DELETE /stories/{id}/likes` | 좋아요, 취소 | - | `liked`, `likeCount` | story_likes | 가능. `(story_id, user_id)` 유니크 있음. **구현됨(2026-10-28)**: `POST /api/stories/{storyId}/likes`, `DELETE /api/stories/{storyId}/likes`, 응답 `storyId`, `likeCount`(스토리 전체), `isLiked`. 이미 눌렀거나 누르지 않은 상태에서 다시 호출해도 오류 없이 현재 상태를 돌려줌(멱등). 좋아요는 **볼 수 있는 스토리에만** 가능(내 스토리, 전체 공개, 작성자를 팔로우하는 경우의 친구 공개). 그 외는 없는 스토리와 같은 `404`(6001). 취소는 스토리 존재만 확인. 알림은 K-1·M-1 이후 |
 | H-6 | `GET /stories/{id}/comments` | 댓글 목록 | `cursor` | `comments[]`(id, author, content, createdAt) | story_comments | 보류. 댓글 상세 화면이 추가 작업이라 추후 개발 |
 | H-7 | `POST /stories/{id}/comments` | 댓글 작성 | `content` | `comment` | story_comments | 보류. 댓글 화면과 함께 추후 개발 |
 | H-8 | `DELETE /stories/{id}/comments/{commentId}` | 댓글 삭제 | - | - | story_comments | 보류 |
@@ -621,11 +621,11 @@ W-03의 `다음`(Draft의 `만화 확정`)은 화면 이동만 있고 서버 상
 
 | 영역 | 상태 |
 |---|---|
-| 인증(A-1~A-3, A-7), 공통코드(L-1), 홈·캘린더·상세·즐겨찾기(C, F), 앨범(G), 만화 생성(B-2, D, E), 반려동물 등록·조회·수정(B-3~B-5), 내 정보(A-4), 스토리 관리(I-1, I-2, H-10, J-2) | 구현됨 |
+| 인증(A-1~A-3, A-7), 공통코드(L-1), 홈·캘린더·상세·즐겨찾기(C, F), 앨범(G), 만화 생성(B-2, D, E), 반려동물 등록·조회·수정(B-3~B-5), 내 정보(A-4), 스토리 관리(I-1, I-2, H-10, J-2), 커뮤니티 피드·좋아요(H-1, H-5) | 구현됨 |
 | 사용자(`UserController`): 내 스토리 목록(J-2) | 구현됨 |
 | 사용자(`UserController`): 활동 통계, 닉네임 검색, 프로필, 소개글, 내 웹툰·사진, 팔로워·팔로잉, 회원 탈퇴 | 뼈대만 있음 (J-1, J-3, J-4, H-3, H-9, K-2) |
-| 스토리(`StoryController`): 작성, 상세, 수정, 삭제, 일괄 삭제 | 구현됨 (I-1, I-2, H-10) |
-| 스토리(`StoryController`, `StoryCommentLikeController`): 피드, 좋아요, 댓글, 댓글 좋아요 | 뼈대만 있음 (H-1, H-5~H-8) |
+| 스토리(`StoryController`): 작성, 상세, 수정, 삭제, 일괄 삭제, 피드(전체·친구), 좋아요 | 구현됨 (I-1, I-2, H-10, H-1, H-5) |
+| 스토리(`StoryController`, `StoryCommentLikeController`): 댓글, 댓글 좋아요 | 뼈대만 있음 (H-6~H-8) |
 | 반려동물 팔로우(`PetController`의 follow) | 뼈대만 있음 (H-4) |
 | 탐색(H-2), 알림 설정(K-1), 알림 센터(M-1), 푸시 토큰(M-2), 앱 버전(K-4) | 컨트롤러 없음 |
 

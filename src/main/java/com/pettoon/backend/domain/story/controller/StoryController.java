@@ -2,6 +2,8 @@
 package com.pettoon.backend.domain.story.controller;
 
 import com.pettoon.backend.domain.story.dto.*;
+import com.pettoon.backend.domain.story.service.StoryFeedService;
+import com.pettoon.backend.domain.story.service.StoryLikeService;
 import com.pettoon.backend.domain.story.service.StoryManageService;
 import com.pettoon.backend.global.common.BaseResponse;
 
@@ -27,37 +29,43 @@ import org.springframework.web.bind.annotation.*;
 public class StoryController {
 
     private final StoryManageService storyManageService;
+    private final StoryFeedService storyFeedService;
+    private final StoryLikeService storyLikeService;
 
     @Operation(
             summary = "전체 스토리 목록 조회",
-            description = "전체 공개 스토리를 커서 기반으로 조회합니다."
+            description = "전체 공개(PUBLIC) 스토리를 최신순으로 커서 기반으로 조회합니다. 커서는 이전 응답의 nextCursor(마지막 스토리 ID)입니다."
     )
     @ApiResponse(responseCode = "200", description = "전체 스토리 목록 조회 성공")
     @GetMapping
     public ResponseEntity<BaseResponse<StoryListResponse>> getStories(
+            @AuthenticationPrincipal Long userId,
+
             @Parameter(description = "다음 페이지 조회 커서", example = "12")
             @RequestParam(required = false) Long cursor,
 
-            @Parameter(description = "조회할 스토리 수", example = "10")
+            @Parameter(description = "조회할 스토리 수 (1~50, 기본 10)", example = "10")
             @RequestParam(required = false) Integer size
     ) {
-        return notImplemented();
+        return ResponseEntity.ok(BaseResponse.success(storyFeedService.getPublicFeed(userId, cursor, size)));
     }
 
     @Operation(
             summary = "친구 스토리 목록 조회",
-            description = "친구 공개 범위의 스토리를 커서 기반으로 조회합니다."
+            description = "내가 팔로우하는 사용자의 스토리(전체 공개와 친구 공개)를 최신순으로 커서 기반으로 조회합니다. 내 스토리는 나오지 않습니다."
     )
     @ApiResponse(responseCode = "200", description = "친구 스토리 목록 조회 성공")
     @GetMapping("/friends")
     public ResponseEntity<BaseResponse<StoryListResponse>> getFriendStories(
+            @AuthenticationPrincipal Long userId,
+
             @Parameter(description = "다음 페이지 조회 커서", example = "12")
             @RequestParam(required = false) Long cursor,
 
-            @Parameter(description = "조회할 스토리 수", example = "10")
+            @Parameter(description = "조회할 스토리 수 (1~50, 기본 10)", example = "10")
             @RequestParam(required = false) Integer size
     ) {
-        return notImplemented();
+        return ResponseEntity.ok(BaseResponse.success(storyFeedService.getFriendFeed(userId, cursor, size)));
     }
 
     @Operation(
@@ -146,28 +154,34 @@ public class StoryController {
 
     @Operation(
             summary = "스토리 좋아요 등록",
-            description = "특정 스토리에 좋아요를 등록합니다."
+            description = "볼 수 있는 스토리에 좋아요를 누릅니다. 이미 눌렀어도 오류 없이 현재 상태를 돌려줍니다."
     )
     @ApiResponse(responseCode = "200", description = "스토리 좋아요 등록 성공")
+    @ApiResponse(responseCode = "404", description = "없거나 볼 수 없는 스토리 (6001)")
     @PostMapping("/{storyId}/likes")
-    public ResponseEntity<BaseResponse<Void>> likeStory(
+    public ResponseEntity<BaseResponse<StoryLikeResponse>> likeStory(
+            @AuthenticationPrincipal Long userId,
+
             @Parameter(description = "스토리 ID", example = "25")
             @PathVariable Long storyId
     ) {
-        return notImplemented();
+        return ResponseEntity.ok(BaseResponse.success(storyLikeService.like(userId, storyId)));
     }
 
     @Operation(
             summary = "스토리 좋아요 취소",
-            description = "특정 스토리에 등록한 좋아요를 취소합니다."
+            description = "스토리에 누른 좋아요를 취소합니다. 누르지 않았어도 오류 없이 현재 상태를 돌려줍니다."
     )
     @ApiResponse(responseCode = "200", description = "스토리 좋아요 취소 성공")
+    @ApiResponse(responseCode = "404", description = "없는 스토리 (6001)")
     @DeleteMapping("/{storyId}/likes")
-    public ResponseEntity<BaseResponse<Void>> unlikeStory(
+    public ResponseEntity<BaseResponse<StoryLikeResponse>> unlikeStory(
+            @AuthenticationPrincipal Long userId,
+
             @Parameter(description = "스토리 ID", example = "25")
             @PathVariable Long storyId
     ) {
-        return notImplemented();
+        return ResponseEntity.ok(BaseResponse.success(storyLikeService.unlike(userId, storyId)));
     }
 
     @Operation(

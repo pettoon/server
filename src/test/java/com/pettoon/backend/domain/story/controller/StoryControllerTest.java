@@ -3,8 +3,13 @@ package com.pettoon.backend.domain.story.controller;
 import com.pettoon.backend.domain.story.dto.StoryBulkDeleteResponse;
 import com.pettoon.backend.domain.story.dto.StoryCreateResponse;
 import com.pettoon.backend.domain.story.dto.StoryDetailResponse;
+import com.pettoon.backend.domain.story.dto.StoryLikeResponse;
+import com.pettoon.backend.domain.story.dto.StoryListItemResponse;
+import com.pettoon.backend.domain.story.dto.StoryListResponse;
 import com.pettoon.backend.domain.story.dto.StoryUpdateRequest;
 import com.pettoon.backend.domain.story.dto.StoryUpdateResponse;
+import com.pettoon.backend.domain.story.service.StoryFeedService;
+import com.pettoon.backend.domain.story.service.StoryLikeService;
 import com.pettoon.backend.domain.story.service.StoryManageService;
 import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
@@ -49,6 +54,12 @@ class StoryControllerTest {
 
     @Mock
     private StoryManageService storyManageService;
+
+    @Mock
+    private StoryFeedService storyFeedService;
+
+    @Mock
+    private StoryLikeService storyLikeService;
 
     @InjectMocks
     private StoryController controller;
@@ -199,5 +210,81 @@ class StoryControllerTest {
         mockMvc.perform(post("/api/stories/bulk-delete").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"storyIds\":[25,99]}"))
                 .andExpect(status().isNotFound());
+    }
+
+    private static StoryListResponse feedPage() {
+        return new StoryListResponse(List.of(new StoryListItemResponse(30L, 100L, "초코", "https://signed/p",
+                "https://signed/w", "내용", 24, 5, true, "2026-10-28T14:30:05")), true, 30L);
+    }
+
+    @Test
+    void 전체_스토리_목록을_조회한다() throws Exception {
+        when(storyFeedService.getPublicFeed(USER_ID, 40L, 5)).thenReturn(feedPage());
+
+        mockMvc.perform(get("/api/stories").param("cursor", "40").param("size", "5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.stories[0].storyId").value(30))
+                .andExpect(jsonPath("$.data.stories[0].petName").value("초코"))
+                .andExpect(jsonPath("$.data.stories[0].likeCount").value(24))
+                .andExpect(jsonPath("$.data.stories[0].commentCount").value(5))
+                .andExpect(jsonPath("$.data.stories[0].isLiked").value(true))
+                .andExpect(jsonPath("$.data.hasNext").value(true))
+                .andExpect(jsonPath("$.data.nextCursor").value(30));
+    }
+
+    @Test
+    void 파라미터_없이_조회하면_커서와_크기를_비워_서비스에_넘긴다() throws Exception {
+        when(storyFeedService.getPublicFeed(USER_ID, null, null)).thenReturn(feedPage());
+
+        mockMvc.perform(get("/api/stories")).andExpect(status().isOk());
+
+        verify(storyFeedService).getPublicFeed(USER_ID, null, null);
+    }
+
+    @Test
+    void 친구_스토리_목록을_조회한다() throws Exception {
+        when(storyFeedService.getFriendFeed(USER_ID, null, 10)).thenReturn(feedPage());
+
+        mockMvc.perform(get("/api/stories/friends").param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.stories[0].storyId").value(30));
+    }
+
+    @Test
+    void 크기가_범위를_벗어나면_400이다() throws Exception {
+        when(storyFeedService.getPublicFeed(USER_ID, null, 0))
+                .thenThrow(new CustomException(CustomErrorCode.INVALID_INPUT, "size는 1~50이어야 합니다."));
+
+        mockMvc.perform(get("/api/stories").param("size", "0")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 스토리에_좋아요를_누른다() throws Exception {
+        when(storyLikeService.like(USER_ID, 25L)).thenReturn(new StoryLikeResponse(25L, 24, true));
+
+        mockMvc.perform(post("/api/stories/25/likes"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.storyId").value(25))
+                .andExpect(jsonPath("$.data.likeCount").value(24))
+                .andExpect(jsonPath("$.data.isLiked").value(true));
+    }
+
+    @Test
+    void 볼_수_없는_스토리에_좋아요를_누르면_404이다() throws Exception {
+        when(storyLikeService.like(USER_ID, 99L)).thenThrow(new CustomException(CustomErrorCode.STORY_NOT_FOUND));
+
+        mockMvc.perform(post("/api/stories/99/likes"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(6001));
+    }
+
+    @Test
+    void 스토리_좋아요를_취소한다() throws Exception {
+        when(storyLikeService.unlike(USER_ID, 25L)).thenReturn(new StoryLikeResponse(25L, 23, false));
+
+        mockMvc.perform(delete("/api/stories/25/likes"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.likeCount").value(23))
+                .andExpect(jsonPath("$.data.isLiked").value(false));
     }
 }
