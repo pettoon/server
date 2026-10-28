@@ -83,7 +83,7 @@
 | A-4 | `GET /users/me` | 앱 시작 분기, 홈 인사말(`안녕하세요, 코코님`) | - | `id`, `nickname`, `termsAgreed`, `hasPet`, `petName?` | users, pets(존재 여부) | 가능. 최종 UI 홈의 인사말 `코코님`은 마이페이지의 반려동물 이름(`코코`)과 같아서 **반려동물 이름으로 보임**(확인 필요). 알림 설정은 K-1로 분리 |
 | A-5 | `POST /users/me/terms-agreement` | 약관 동의 후 다음 | - | - | - | **폐기 (2026-10-28)**. 신규 회원은 가입 전이라 토큰이 없어서 `/users/me/*`를 호출할 수 없음. 약관 동의는 가입 요청에 포함(A-7) |
 | A-6 | `PATCH /users/me/nickname` | 닉네임 수정 | `nickname`(최대 50자) | `nickname` | users | 보류. 카카오 닉네임을 쓰기로 해서 이름 입력 폼이 필요 없고, 닉네임을 바꾸는 화면도 디자인에 없음 |
-| A-7 | `POST /auth/signup` | 약관 동의 후 회원가입 (A-5 대체) | 카카오 `accessToken`, `ageAgreed`, `termsAgreed`, `privacyAgreed` (모두 true) | `accessToken`, `refreshToken` | users | **구현 예정** (컨트롤러는 501 스텁). A-1 응답이 신규 회원(코드의 `registered=false`)이면 약관 화면을 거쳐 이 API를 호출. 카카오 토큰을 다시 검증하고 동의 3종이 모두 true일 때만 가입시킴(아니면 `400`, 새 에러 코드 `TERMS_NOT_AGREED` 제안). 동의 시각은 `age_agreed_at`, `terms_agreed_at`, `privacy_agreed_at`에 같은 시각으로 저장. 이미 가입한 카카오 계정이면 `409`(제안). 토큰 없이 호출하므로 `SecurityConfig`의 `permitAll`에 `/api/auth/signup` 추가 필요 |
+| A-7 | `POST /auth/signup` | 약관 동의 후 회원가입 (A-5 대체) | 카카오 `accessToken`, `ageAgreed`, `termsAgreed`, `privacyAgreed` (모두 true) | `accessToken`, `refreshToken` | users | **구현됨** (develop, #13). A-1 응답이 신규 회원(코드의 `registered=false`)이면 약관 화면을 거쳐 이 API를 호출. 동의 3종이 모두 true일 때만 가입시키고 아니면 `400`(`REQUIRED_AGREEMENT_MISSING`, 2009). 이미 가입한 카카오 계정이면 `409`(`ALREADY_REGISTERED_USER`, 2010). 토큰 없이 호출하도록 `permitAll`에 `/api/auth/signup` 등록됨 |
 
 **비회원 둘러보기 (확정)**: 홈 등에 샘플 이미지를 보여 주고, `만화 생성하기`를 누르면 로그인을 유도합니다. 스토리 피드만 비회원에게 공개하고, 글쓰기·생성 같은 쓰기 동작은 로그인을 유도합니다.
 
