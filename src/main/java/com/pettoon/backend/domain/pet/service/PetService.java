@@ -1,9 +1,12 @@
+
 package com.pettoon.backend.domain.pet.service;
 
 import com.pettoon.backend.domain.pet.dto.PetCreateRequest;
 import com.pettoon.backend.domain.pet.dto.PetCreateResponse;
 import com.pettoon.backend.domain.pet.dto.PetDetailResponse;
+import com.pettoon.backend.domain.pet.dto.PetUpdateRequest;
 import com.pettoon.backend.domain.pet.entity.Pet;
+import com.pettoon.backend.domain.pet.entity.PetGender;
 import com.pettoon.backend.domain.pet.entity.PetSpecies;
 import com.pettoon.backend.domain.pet.repository.PetRepository;
 import com.pettoon.backend.domain.user.entity.User;
@@ -13,8 +16,11 @@ import com.pettoon.backend.global.exception.CustomException;
 import com.pettoon.backend.global.storage.StorageService;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -23,6 +29,7 @@ import java.time.Period;
 import java.util.Set;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class PetService {
@@ -43,6 +50,7 @@ public class PetService {
             "스코티시 폴드", "샴", "믹스", "기타"
     );
 
+    // 반려동물 등록
     @Transactional
     public PetCreateResponse createPet(
             Long userId,
@@ -114,6 +122,7 @@ public class PetService {
         }
     }
 
+    // 내 반려동물 조회
     @Transactional(readOnly = true)
     public PetDetailResponse getMyPet(Long userId) {
 
@@ -123,7 +132,7 @@ public class PetService {
                         CustomErrorCode.PET_NOT_FOUND
                 ));
 
-        // 2. 생년월일을 기준으로 만 나이 계산
+        // 2. 생년월일 기준 만 나이 계산
         int age = Period.between(
                 pet.getBirthDate(),
                 LocalDate.now()
@@ -146,6 +155,166 @@ public class PetService {
         );
     }
 
+    // 내 반려동물 정보 수정
+    @Transactional
+    public void updateMyPet(
+            Long userId,
+            PetUpdateRequest request,
+            MultipartFile profileImage
+    ) {
+
+        // 1. 로그인한 사용자의 반려동물 조회
+        Pet pet = petRepository.findByUserId(userId)
+                .orElseThrow(() -> new CustomException(
+                        CustomErrorCode.PET_NOT_FOUND
+                ));
+
+        // 2. 변경 후 최종 정보 계산
+        String name = request.name() != null
+                ? request.name()
+                : pet.getName();
+
+        PetGender gender = request.gender() != null
+                ? request.gender()
+                : pet.getGender();
+
+        LocalDate birthDate = request.birthDate() != null
+                ? request.birthDate()
+                : pet.getBirthDate();
+
+        PetSpecies species = request.species() != null
+                ? request.species()
+                : pet.getSpecies();
+
+        String breed = request.breed() != null
+                ? request.breed()
+                : pet.getBreed();
+
+        // 3. 최종 정보 검증
+        if (name.isBlank()
+                || name.length() > 50
+                || birthDate.isAfter(LocalDate.now())) {
+            throw new CustomException(
+                    CustomErrorCode.INVALID_INPUT
+            );
+        }
+
+        if (breed != null && breed.length() > 100) {
+            throw new CustomException(
+                    CustomErrorCode.INVALID_INPUT
+            );
+        }
+
+        validateBreed(species, breed);
+
+        // 4. 이미지 변경이 없다면 기본 정보만 수정
+        if (profileImage == null) {
+            pet.update(
+                    name,
+                    gender,
+                    birthDate,
+                    species,
+                    breed
+            );
+            return;
+        }
+
+        // 5. 새 이미지 검증
+        validateProfileImage(profileImage);
+
+        String oldImageKey = pet.getProfileImageKey();
+        String newImageKey = createImageKey(profileImage);
+
+        // 6. 이미지 파일 읽기
+        byte[] imageBytes;
+
+        try {
+            imageBytes = profileImage.getBytes();
+        } catch (IOException e) {
+            throw new CustomException(
+                    CustomErrorCode.STORAGE_ERROR
+            );
+        }
+
+        // 7. 트랜잭션 동기화 상태 확인
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            throw new IllegalStateException(
+                    "이미지 수정에는 활성 트랜잭션이 필요합니다."
+            );
+        }
+
+        // 8. 새 이미지 업로드
+        storageService.put(
+                newImageKey,
+                imageBytes,
+                profileImage.getContentType()
+        );
+
+        // 9. 트랜잭션 완료 시 이미지 정리
+        try {
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+
+                        @Override
+                        public void afterCommit() {
+                            // DB 커밋 성공 후 기존 이미지 삭제
+                            try {
+                                storageService.delete(oldImageKey);
+                            } catch (RuntimeException e) {
+                                log.error(
+                                        "기존 반려동물 이미지 삭제 실패 key={}",
+                                        oldImageKey,
+                                        e
+                                );
+                            }
+                        }
+
+                        @Override
+                        public void afterCompletion(int status) {
+                            // DB 롤백 시 신규 이미지 삭제
+                            if (status != STATUS_COMMITTED) {
+                                try {
+                                    storageService.delete(newImageKey);
+                                } catch (RuntimeException e) {
+                                    log.error(
+                                            "롤백 후 신규 이미지 삭제 실패 key={}",
+                                            newImageKey,
+                                            e
+                                    );
+                                }
+                            }
+                        }
+                    }
+            );
+
+        } catch (RuntimeException e) {
+            // 콜백 등록 실패 시 신규 이미지 삭제
+            try {
+                storageService.delete(newImageKey);
+            } catch (RuntimeException cleanupException) {
+                e.addSuppressed(cleanupException);
+            }
+
+            throw e;
+        }
+
+        // 10. 반려동물 기본 정보 수정
+        pet.update(
+                name,
+                gender,
+                birthDate,
+                species,
+                breed
+        );
+
+        // 11. 프로필 이미지 Key 수정
+        pet.updateProfileImage(newImageKey);
+
+        // 12. DB 변경 사항 반영
+        petRepository.saveAndFlush(pet);
+    }
+
+    // 프로필 이미지 검증
     private void validateProfileImage(MultipartFile image) {
 
         if (image == null || image.isEmpty()) {
@@ -171,6 +340,7 @@ public class PetService {
         }
     }
 
+    // 이미지 Key 생성
     private String createImageKey(MultipartFile image) {
 
         String extension = switch (image.getContentType()) {
@@ -185,10 +355,12 @@ public class PetService {
         return "pets/" + UUID.randomUUID() + extension;
     }
 
+    // 반려동물 종류별 품종 검증
     private void validateBreed(PetSpecies species, String breed) {
 
         if (species == PetSpecies.OTHER) {
-            if (breed != null && !breed.isBlank()
+            if (breed != null
+                    && !breed.isBlank()
                     && !breed.equals("기타")) {
                 throw new CustomException(
                         CustomErrorCode.INVALID_PET_BREED
