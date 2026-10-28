@@ -4,6 +4,7 @@ package com.pettoon.backend.domain.pet.service;
 import com.pettoon.backend.domain.pet.dto.PetCreateRequest;
 import com.pettoon.backend.domain.pet.dto.PetCreateResponse;
 import com.pettoon.backend.domain.pet.dto.PetDetailResponse;
+import com.pettoon.backend.domain.pet.dto.PetUpdateRequest;
 import com.pettoon.backend.domain.pet.entity.Pet;
 import com.pettoon.backend.domain.pet.entity.PetGender;
 import com.pettoon.backend.domain.pet.entity.PetSpecies;
@@ -24,10 +25,13 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.*;
@@ -550,4 +554,405 @@ class PetServiceTest {
                 anyString()
         );
     }
+
+    private Pet createExistingPet() {
+        return Pet.create(
+                mock(User.class),
+                "초코",
+                PetSpecies.DOG,
+                "말티즈",
+                PetGender.MALE,
+                LocalDate.of(2023, 5, 15),
+                "pets/choco.jpg"
+        );
+    }
+
+    private void mockExistingPet(Pet pet) {
+        when(petRepository.findByUserId(USER_ID))
+                .thenReturn(Optional.of(pet));
+    }
+
+    private PetUpdateRequest createUpdateRequest(
+            String name,
+            PetGender gender,
+            LocalDate birthDate,
+            PetSpecies species,
+            String breed
+    ) {
+        return new PetUpdateRequest(
+                name,
+                gender,
+                birthDate,
+                species,
+                breed
+        );
+    }
+
+    @Test
+    void 반려동물_이름만_수정하면_다른_정보는_유지된다() {
+        // given
+        Pet pet = createExistingPet();
+        mockExistingPet(pet);
+
+        PetUpdateRequest updateRequest = createUpdateRequest(
+                "콩이", null, null, null, null
+        );
+
+        // when
+        petService.updateMyPet(USER_ID, updateRequest, null);
+
+        // then
+        assertThat(pet.getName()).isEqualTo("콩이");
+        assertThat(pet.getGender()).isEqualTo(PetGender.MALE);
+        assertThat(pet.getBirthDate())
+                .isEqualTo(LocalDate.of(2023, 5, 15));
+        assertThat(pet.getSpecies()).isEqualTo(PetSpecies.DOG);
+        assertThat(pet.getBreed()).isEqualTo("말티즈");
+        assertThat(pet.getProfileImageKey())
+                .isEqualTo("pets/choco.jpg");
+
+        verifyNoInteractions(storageService);
+    }
+
+    @Test
+    void 반려동물_기본_정보를_여러_개_수정할_수_있다() {
+        // given
+        Pet pet = createExistingPet();
+        mockExistingPet(pet);
+
+        PetUpdateRequest updateRequest = createUpdateRequest(
+                "나비",
+                PetGender.FEMALE,
+                LocalDate.of(2024, 1, 10),
+                PetSpecies.CAT,
+                "러시안 블루"
+        );
+
+        // when
+        petService.updateMyPet(USER_ID, updateRequest, null);
+
+        // then
+        assertThat(pet.getName()).isEqualTo("나비");
+        assertThat(pet.getGender()).isEqualTo(PetGender.FEMALE);
+        assertThat(pet.getBirthDate())
+                .isEqualTo(LocalDate.of(2024, 1, 10));
+        assertThat(pet.getSpecies()).isEqualTo(PetSpecies.CAT);
+        assertThat(pet.getBreed()).isEqualTo("러시안 블루");
+
+        assertThat(pet.getProfileImageKey())
+                .isEqualTo("pets/choco.jpg");
+
+        verifyNoInteractions(storageService);
+    }
+
+    @Test
+    void 등록된_반려동물이_없으면_수정할_수_없다() {
+        // given
+        when(petRepository.findByUserId(USER_ID))
+                .thenReturn(Optional.empty());
+
+        PetUpdateRequest updateRequest = createUpdateRequest(
+                "콩이", null, null, null, null
+        );
+
+        // when & then
+        assertThatThrownBy(() ->
+                petService.updateMyPet(
+                        USER_ID,
+                        updateRequest,
+                        null
+                )
+        ).isInstanceOf(CustomException.class)
+                .satisfies(exception -> {
+                    CustomException customException =
+                            (CustomException) exception;
+
+                    assertThat(customException.getCustomErrorCode())
+                            .isEqualTo(CustomErrorCode.PET_NOT_FOUND);
+                });
+
+        verifyNoInteractions(storageService);
+    }
+
+    @Test
+    void 잘못된_품종으로_수정하면_예외가_발생한다() {
+        // given
+        Pet pet = createExistingPet();
+        mockExistingPet(pet);
+
+        PetUpdateRequest updateRequest = createUpdateRequest(
+                null,
+                null,
+                null,
+                PetSpecies.DOG,
+                "러시안 블루"
+        );
+
+        // when & then
+        assertThatThrownBy(() ->
+                petService.updateMyPet(
+                        USER_ID,
+                        updateRequest,
+                        null
+                )
+        ).isInstanceOf(CustomException.class)
+                .satisfies(exception -> {
+                    CustomException customException =
+                            (CustomException) exception;
+
+                    assertThat(customException.getCustomErrorCode())
+                            .isEqualTo(CustomErrorCode.INVALID_PET_BREED);
+                });
+
+        assertThat(pet.getBreed()).isEqualTo("말티즈");
+        verifyNoInteractions(storageService);
+    }
+
+    @Test
+    void 빈_이름으로_수정하면_예외가_발생한다() {
+        // given
+        Pet pet = createExistingPet();
+        mockExistingPet(pet);
+
+        PetUpdateRequest updateRequest = createUpdateRequest(
+                "   ", null, null, null, null
+        );
+
+        // when & then
+        assertThatThrownBy(() ->
+                petService.updateMyPet(
+                        USER_ID,
+                        updateRequest,
+                        null
+                )
+        ).isInstanceOf(CustomException.class)
+                .satisfies(exception -> {
+                    CustomException customException =
+                            (CustomException) exception;
+
+                    assertThat(customException.getCustomErrorCode())
+                            .isEqualTo(CustomErrorCode.INVALID_INPUT);
+                });
+
+        assertThat(pet.getName()).isEqualTo("초코");
+        verifyNoInteractions(storageService);
+    }
+
+    @Test
+    void 미래_생년월일로_수정하면_예외가_발생한다() {
+        // given
+        Pet pet = createExistingPet();
+        mockExistingPet(pet);
+
+        PetUpdateRequest updateRequest = createUpdateRequest(
+                null,
+                null,
+                LocalDate.now().plusDays(1),
+                null,
+                null
+        );
+
+        // when & then
+        assertThatThrownBy(() ->
+                petService.updateMyPet(
+                        USER_ID,
+                        updateRequest,
+                        null
+                )
+        ).isInstanceOf(CustomException.class)
+                .satisfies(exception -> {
+                    CustomException customException =
+                            (CustomException) exception;
+
+                    assertThat(customException.getCustomErrorCode())
+                            .isEqualTo(CustomErrorCode.INVALID_INPUT);
+                });
+
+        assertThat(pet.getBirthDate())
+                .isEqualTo(LocalDate.of(2023, 5, 15));
+
+        verifyNoInteractions(storageService);
+    }
+
+    @Test
+    void 지원하지_않는_이미지로_수정하면_예외가_발생한다() {
+        // given
+        Pet pet = createExistingPet();
+        mockExistingPet(pet);
+
+        PetUpdateRequest updateRequest = createUpdateRequest(
+                null, null, null, null, null
+        );
+
+        MockMultipartFile invalidImage = createImage(
+                "choco.gif",
+                "image/gif"
+        );
+
+        // when & then
+        assertThatThrownBy(() ->
+                petService.updateMyPet(
+                        USER_ID,
+                        updateRequest,
+                        invalidImage
+                )
+        ).isInstanceOf(CustomException.class);
+
+        assertThat(pet.getProfileImageKey())
+                .isEqualTo("pets/choco.jpg");
+
+        verifyNoInteractions(storageService);
+    }
+
+    @Test
+    void 이미지_읽기에_실패하면_기존_이미지를_유지한다()
+            throws IOException {
+        // given
+        Pet pet = createExistingPet();
+        mockExistingPet(pet);
+
+        PetUpdateRequest updateRequest = createUpdateRequest(
+                null, null, null, null, null
+        );
+
+        MultipartFile invalidImage = mock(MultipartFile.class);
+
+        when(invalidImage.isEmpty()).thenReturn(false);
+        when(invalidImage.getSize()).thenReturn(100L);
+        when(invalidImage.getContentType())
+                .thenReturn("image/jpeg");
+
+        when(invalidImage.getBytes())
+                .thenThrow(new IOException("이미지 읽기 실패"));
+
+        // when & then
+        assertThatThrownBy(() ->
+                petService.updateMyPet(
+                        USER_ID,
+                        updateRequest,
+                        invalidImage
+                )
+        ).isInstanceOf(CustomException.class);
+
+        assertThat(pet.getProfileImageKey())
+                .isEqualTo("pets/choco.jpg");
+
+        verifyNoInteractions(storageService);
+    }
+
+    @Test
+    void 프로필_이미지만_수정할_수_있다() {
+        // given
+        Pet pet = createExistingPet();
+        mockExistingPet(pet);
+
+        PetUpdateRequest updateRequest = createUpdateRequest(
+                null, null, null, null, null
+        );
+
+        MockMultipartFile newImage = createImage(
+                "new-choco.png",
+                "image/png"
+        );
+
+        TransactionSynchronizationManager.initSynchronization();
+
+        try {
+            // when
+            petService.updateMyPet(
+                    USER_ID,
+                    updateRequest,
+                    newImage
+            );
+
+            // then
+            assertThat(pet.getName()).isEqualTo("초코");
+            assertThat(pet.getGender()).isEqualTo(PetGender.MALE);
+            assertThat(pet.getBreed()).isEqualTo("말티즈");
+
+            assertThat(pet.getProfileImageKey())
+                    .startsWith("pets/")
+                    .endsWith(".png")
+                    .isNotEqualTo("pets/choco.jpg");
+
+            String newImageKey = pet.getProfileImageKey();
+
+            verify(storageService).put(
+                    eq(newImageKey),
+                    any(byte[].class),
+                    eq("image/png")
+            );
+
+            verify(petRepository).saveAndFlush(pet);
+
+            // DB 커밋 성공 상황 시뮬레이션
+            List<TransactionSynchronization> synchronizations =
+                    TransactionSynchronizationManager.getSynchronizations();
+
+            for (TransactionSynchronization synchronization : synchronizations) {
+                synchronization.afterCommit();
+                synchronization.afterCompletion(
+                        TransactionSynchronization.STATUS_COMMITTED
+                );
+            }
+
+            // 기존 이미지 삭제 확인
+            verify(storageService).delete("pets/choco.jpg");
+
+            // 새 이미지는 삭제하지 않아야 함
+            verify(storageService, never()).delete(newImageKey);
+
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void 이미지_수정중_DB가_롤백되면_새_이미지를_삭제한다() {
+        // given
+        Pet pet = createExistingPet();
+        mockExistingPet(pet);
+
+        PetUpdateRequest updateRequest = createUpdateRequest(
+                "콩이", null, null, null, null
+        );
+
+        MockMultipartFile newImage = createImage(
+                "new-choco.jpg",
+                "image/jpeg"
+        );
+
+        TransactionSynchronizationManager.initSynchronization();
+
+        try {
+            // when
+            petService.updateMyPet(
+                    USER_ID,
+                    updateRequest,
+                    newImage
+            );
+
+            String newImageKey = pet.getProfileImageKey();
+
+            // DB 롤백 상황 시뮬레이션
+            List<TransactionSynchronization> synchronizations =
+                    TransactionSynchronizationManager.getSynchronizations();
+
+            for (TransactionSynchronization synchronization : synchronizations) {
+                synchronization.afterCompletion(
+                        TransactionSynchronization.STATUS_ROLLED_BACK
+                );
+            }
+
+            // then
+            verify(storageService).delete(newImageKey);
+
+            // 기존 이미지는 삭제하지 않아야 함
+            verify(storageService, never()).delete("pets/choco.jpg");
+
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
 }

@@ -83,14 +83,39 @@ public class PetController {
 
     @Operation(
             summary = "반려동물 정보 수정",
-            description = "로그인한 사용자의 반려동물 정보를 수정합니다."
+            description = "로그인한 사용자의 반려동물 기본 정보와 프로필 사진을 수정합니다. "
+                    + "전달하지 않은 기본 정보는 기존 값을 유지하며, "
+                    + "프로필 사진을 전달하지 않으면 기존 사진을 유지합니다."
     )
-    @ApiResponse(responseCode = "200", description = "반려동물 정보 수정 성공")
-    @PatchMapping("/me")
+    @ApiResponse(
+            responseCode = "200",
+            description = "반려동물 정보 수정 성공"
+    )
+    @PatchMapping(
+            value = "/me",
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE
+    )
     public ResponseEntity<BaseResponse<Void>> updateMyPet(
-            @RequestBody PetUpdateRequest request
+            @AuthenticationPrincipal Long userId,
+
+            @Valid
+            @Parameter(
+                    description = "반려동물 수정 정보",
+                    content = @Content(
+                            mediaType = MediaType.APPLICATION_JSON_VALUE
+                    )
+            )
+            @RequestPart("request") PetUpdateRequest request,
+
+            @Parameter(description = "변경할 프로필 이미지 (선택)")
+            @RequestPart(
+                    value = "profileImage",
+                    required = false
+            ) MultipartFile profileImage
     ) {
-        return notImplemented();
+        petService.updateMyPet(userId, request, profileImage);
+
+        return ResponseEntity.ok(BaseResponse.success(null));
     }
 
     @Operation(

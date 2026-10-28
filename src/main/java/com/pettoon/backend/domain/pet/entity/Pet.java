@@ -64,4 +64,36 @@ public class Pet extends BaseEntity {
 
         return pet;
     }
+
+    public void update(
+            String name,
+            PetGender gender,
+            LocalDate birthDate,
+            PetSpecies species,
+            String breed
+    ) {
+        if (name != null) {
+            this.name = name;
+        }
+
+        if (gender != null) {
+            this.gender = gender;
+        }
+
+        if (birthDate != null) {
+            this.birthDate = birthDate;
+        }
+
+        if (species != null) {
+            this.species = species;
+        }
+
+        if (breed != null) {
+            this.breed = breed;
+        }
+    }
+
+    public void updateProfileImage(String profileImageKey) {
+        this.profileImageKey = profileImageKey;
+    }
 }
