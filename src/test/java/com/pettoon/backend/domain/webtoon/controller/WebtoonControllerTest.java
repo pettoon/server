@@ -10,6 +10,7 @@ import com.pettoon.backend.domain.webtoon.dto.WebtoonCalendarResponse;
 import com.pettoon.backend.domain.webtoon.dto.WebtoonDetailResponse;
 import com.pettoon.backend.domain.webtoon.dto.WebtoonItemResponse;
 import com.pettoon.backend.domain.webtoon.dto.WebtoonSaveResponse;
+import com.pettoon.backend.domain.webtoon.service.WebtoonDeleteService;
 import com.pettoon.backend.domain.webtoon.service.WebtoonSaveService;
 import com.pettoon.backend.domain.webtoon.service.WebtoonService;
 import com.pettoon.backend.global.exception.CustomErrorCode;
@@ -55,6 +56,9 @@ class WebtoonControllerTest {
     @Mock
     private WebtoonSaveService webtoonSaveService;
 
+    @Mock
+    private WebtoonDeleteService webtoonDeleteService;
+
     @InjectMocks
     private WebtoonController webtoonController;
 
@@ -75,6 +79,25 @@ class WebtoonControllerTest {
     @AfterEach
     void tearDown() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void 만화를_삭제한다() throws Exception {
+        mockMvc.perform(delete("/api/webtoons/5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        verify(webtoonDeleteService).delete(USER_ID, 5L);
+    }
+
+    @Test
+    void 내_만화가_아니면_삭제도_404이다() throws Exception {
+        org.mockito.Mockito.doThrow(new CustomException(CustomErrorCode.WEBTOON_NOT_FOUND))
+                .when(webtoonDeleteService).delete(USER_ID, 99L);
+
+        mockMvc.perform(delete("/api/webtoons/99"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(CustomErrorCode.WEBTOON_NOT_FOUND.getCode()));
     }
 
     @Test

@@ -9,6 +9,7 @@ import com.pettoon.backend.domain.webtoon.dto.WebtoonContentUpdateRequest;
 import com.pettoon.backend.domain.webtoon.dto.WebtoonDetailResponse;
 import com.pettoon.backend.domain.webtoon.dto.WebtoonSaveRequest;
 import com.pettoon.backend.domain.webtoon.dto.WebtoonSaveResponse;
+import com.pettoon.backend.domain.webtoon.service.WebtoonDeleteService;
 import com.pettoon.backend.domain.webtoon.service.WebtoonSaveService;
 import com.pettoon.backend.domain.webtoon.service.WebtoonService;
 import com.pettoon.backend.global.common.BaseResponse;
@@ -47,6 +48,25 @@ public class WebtoonController {
 
     private final WebtoonService webtoonService;
     private final WebtoonSaveService webtoonSaveService;
+    private final WebtoonDeleteService webtoonDeleteService;
+
+    @Operation(
+            summary = "만화 삭제",
+            description = "내 만화를 지웁니다. 그 만화로 올린 스토리와 스토리의 좋아요·댓글도 함께 지워지고, "
+                    + "앨범에서도 빠지며, 이미지 파일도 정리됩니다. 되돌릴 수 없습니다. "
+                    + "삭제 전 알럿에 쓸 스토리 수는 만화 상세의 linkedStoryCount로 알 수 있습니다."
+    )
+    @ApiResponse(responseCode = "200", description = "삭제 성공")
+    @ApiResponse(responseCode = "404", description = "내 만화가 아님")
+    @DeleteMapping("/{webtoonId}")
+    public ResponseEntity<BaseResponse<Void>> delete(
+            @AuthenticationPrincipal Long userId,
+            @PathVariable Long webtoonId
+    ) {
+        webtoonDeleteService.delete(userId, webtoonId);
+
+        return ResponseEntity.ok(BaseResponse.success(null));
+    }
 
     @Operation(
             summary = "일기 저장",
