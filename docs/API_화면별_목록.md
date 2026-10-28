@@ -268,7 +268,7 @@ W-03의 `다음`(Draft의 `만화 확정`)은 화면 이동만 있고 서버 상
 | H-7 | `POST /stories/{id}/comments` | 댓글 작성 | `content` | `comment` | story_comments | 보류. 댓글 화면과 함께 추후 개발 |
 | H-8 | `DELETE /stories/{id}/comments/{commentId}` | 댓글 삭제 | - | - | story_comments | 보류 |
 | H-9 | `GET /users/{userId}/profile` | 프로필 상세 | - | 사용자, 반려동물, 스토리 목록, 팔로우 여부 | users, pets, stories | 보류. 프로필 상세가 추가 작업이라 추후 개발 |
-| H-10 | `GET /stories/{id}` | 스토리 상세 | - | 스토리 전체, 작성자, 좋아요·댓글 수 | stories 외 | 보류. 화면 없음 |
+| H-10 | `GET /stories/{id}` | 스토리 상세 | - | 스토리 전체, 작성자, 좋아요·댓글 수 | stories 외 | **필요(2026-10-28)**: 스토리 작성 5(수정) 화면이 스토리의 만화·원본 이미지·내용·공개 범위를 미리 채워야 함. 응답 안: `webtoon`(id, imageUrl), `originalImageUrls[]`, `hideOriginal`, `content`, `visibility`, `createdAt`. 우선 내 스토리만 조회 |
 
 피드 응답의 `commentCount`는 댓글 테이블 집계라서, 댓글 API가 보류여도 값은 내려줄 수 있습니다.
 
@@ -286,7 +286,7 @@ W-03의 `다음`(Draft의 `만화 확정`)은 화면 이동만 있고 서버 상
 | # | API | 용도 | 요청 (주요) | 응답 (주요) | 테이블 | 상태 |
 |---|---|---|---|---|---|---|
 | I-1 | `POST /stories` | 스토리 작성 | `webtoonId`, `originalImageUrls[]`(최대 3, 선택), `hideOriginal`(기본 `true`), `content`(최대 500자), `visibility`(기본 `PUBLIC`) | `story` | stories | 보완. **원본 사진·원본 비공개는 개발 대상으로 확정, 기본값은 비공개.** `webtoon_id`, 원본 사진 목록, 원본 비공개 컬럼 필요. 원본 업로드는 `B-2`(`STORY_ORIGINAL`). 비회원은 작성 불가(로그인 유도) |
-| I-2 | `PATCH /stories/{id}`, `DELETE /stories/{id}` | 수정, 삭제 | `content`, `visibility` | - | stories | 추정 |
+| I-2 | `PATCH /stories/{id}`, `DELETE /stories/{id}` | 수정, 삭제 | `content`, `visibility` | - | stories | 추정. **스토리 관리·작성 5 화면(2026-10-28 Draft)**: 수정은 `content`, `visibility`에 더해 작성 5에 원본 이미지 3칸이 있어 `originalImageUrls[]`, `hideOriginal`도 받는 안(만화는 바꾸지 않음). 삭제는 스토리와 댓글·답글·좋아요를 함께 지우고(만화 삭제와 같은 순서, `WebtoonDeletionService` 방식) 원본 이미지 파일은 커밋 뒤에 정리. 선택 모드에서 여러 개를 한 번에 지우는지는 화면에서 확인되지 않아 단건 삭제로 가정 |
 
 만화 선택 화면은 `G-1`을 그대로 씁니다.
 
@@ -303,7 +303,7 @@ W-03의 `다음`(Draft의 `만화 확정`)은 화면 이동만 있고 서버 상
 | # | API | 용도 | 요청 (주요) | 응답 (주요) | 테이블 | 상태 |
 |---|---|---|---|---|---|---|
 | J-1 | `GET /users/me/summary` | 마이페이지 상단 | - | `pet`, `webtoonCount`, `storyCount`, `friendCount` | pets, webtoons, stories, follows | 보완. 친구 수는 follows 필요. 최종 UI의 마이페이지 상단은 반려동물 프로필뿐이라 통계 필드는 쓰지 않고 `GET /pets/me`(B-4)로 충분함 |
-| J-2 | `GET /users/me/stories` | 내 스토리 목록 | `cursor`, `size` | `items[]` | stories | 가능 |
+| J-2 | `GET /users/me/stories` | 내 스토리 목록 | `sort`(`LATEST` 기본, 화면의 `최신순` 드롭다운. 다른 정렬 값은 확인 필요), `cursor`, `size` | `items[]`(id, thumbnailUrl, createdAt, visibility), `nextCursor`, `totalCount` | stories | 가능. **스토리 관리 화면**(프로필 상단 ⋮ → 스토리 관리, 2026-10-28 Draft)의 3열 목록. `thumbnailUrl`은 스토리에 연결된 만화의 합성 이미지. 개발 DB에 `stories (user_id, created_at)` 인덱스가 아직 없음 |
 | J-3 | `GET /users/me/followers` | 팔로워 목록 | `q?`, `cursor` | `users[]` | follows | 보완. follows 필요 |
 | J-4 | `GET /users/me/followings` | 팔로잉 목록 | `q?`, `cursor` | `users[]` | follows | 보완. follows 필요 |
 
@@ -626,3 +626,34 @@ W-03의 `다음`(Draft의 `만화 확정`)은 화면 이동만 있고 서버 상
 | 스토리(`StoryController`, `StoryCommentLikeController`): 작성·수정·삭제, 피드, 좋아요, 댓글, 댓글 좋아요 | 뼈대만 있음 (H-1, H-5~H-8, I-1, I-2) |
 | 반려동물 팔로우(`PetController`의 follow) | 뼈대만 있음 (H-4) |
 | 탐색(H-2), 알림 설정(K-1), 알림 센터(M-1), 푸시 토큰(M-2), 앱 버전(K-4) | 컨트롤러 없음 |
+
+### 6-4. 스토리 관리·스토리 작성 화면의 API 검토 (2026-10-28, Figma Draft 스크린샷)
+
+프로필 상단의 `⋮`(더보기)를 누르면 `스토리 관리`(Figma 이름 `스토리 상세1`)로 이동합니다.
+
+| 화면 | 동작 | 쓰는 API |
+|---|---|---|
+| 프로필 상세 | 이름, 스토리·팔로워·팔로잉 수, 소개글(`수정`), `팔로우`, 스토리 3열 격자. 우측 상단 `⋮` → 스토리 관리 | H-9(프로필 상세), J-1(통계) |
+| 스토리 관리 (`스토리 상세1`) | `최신순` 정렬 드롭다운, 3열 격자, 우측 상단 `선택` | **J-2** `GET /users/me/stories` |
+| 스토리 관리 선택 모드 (`스토리 상세1`, `상세3`) | 격자에 선택 원이 생기고 `취소`로 바뀜. 하나를 고르면 하단에 `수정` / `삭제` | 클라이언트 상태 |
+| 삭제 확인 (`스토리 삭제`) | `이 스토리를 삭제하시겠습니까?` `취소` / `삭제` | **I-2** `DELETE /stories/{id}` |
+| 수정 → 스토리 작성 5 | 작성 화면과 같은 모양에 만화·원본 이미지 3칸·날짜·내용·공개 범위가 채워져 있음 | **H-10** `GET /stories/{id}`로 채우고 **I-2** `PATCH /stories/{id}`로 저장 |
+| 스토리 작성 1 (`스토리 올리기`) | `+ 만화 추가`, 내용(0/100), 공개 범위(`전체 공개`/`친구 공개`), `작성하기` | **I-1** `POST /stories` |
+| 스토리 작성 2·3·4 (만화 고르기) | 상단 `전체 ▽` 드롭다운에 `전체 124`, `즐겨찾기 12`, 앨범 이름과 개수가 나열됨. 선택 원이 있는 3열 격자에서 만화 하나를 고르고 `선택` | **G-2** `GET /albums` + **G-1** `GET /webtoons` (아래) |
+
+**스토리 작성 2의 만화 고르기는 갤러리 목록(G-1)과 같은 API를 쓸 수 있습니다. 새 API나 필드 추가가 필요 없습니다.**
+
+| 작성 화면의 요소 | 대응 |
+|---|---|
+| 드롭다운 `전체 124`, `즐겨찾기 12` | G-2 응답의 `totalCount`, `favoriteCount` |
+| 드롭다운의 앨범 행(썸네일, 이름, 개수) | G-2 응답의 `albums[]`(`coverImageUrl`, `name`, `count`) |
+| `전체` 격자 | G-1 `scope=ALL` |
+| `즐겨찾기` 격자 | G-1 `scope=FAVORITES` |
+| 앨범 격자 | G-1 `albumId={앨범 ID}` |
+| 격자 썸네일, 무한 스크롤 | G-1 `items[].thumbnailUrl`, `cursor`/`nextCursor`(최신 날짜 순), `size`(3열이라 30 등 3의 배수 권장, 최대 50) |
+| 선택 원, `선택` 버튼, 작성 1에 고른 만화 표시 | 클라이언트가 고른 `id`와 `thumbnailUrl`을 들고 작성 1로 돌아가고, `POST /stories`에 `webtoonId`로 보냄 |
+
+- 갤러리의 `선택` 모드(앨범에 담기)도 같은 모양이라 화면 컴포넌트까지 공유할 수 있습니다.
+- 확인이 필요한 것: 이미 스토리로 올린 만화를 다시 고를 수 있는지(현재 DB에는 만화당 스토리 수 제한이 없음). 막으려면 G-1에 `usedInStory` 같은 표시를 더해야 합니다.
+
+**스토리 관리를 위해 새로 필요한 것**: H-10(스토리 상세, 작성 5 채우기), I-2 수정에 원본 이미지 필드, I-2 삭제의 연쇄 삭제와 파일 정리, J-2의 `sort`·`totalCount`. 모두 스토리 영역 구현 때 함께 만듭니다.
