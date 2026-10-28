@@ -2,6 +2,7 @@ package com.pettoon.backend.domain.webtoon.repository;
 
 import com.pettoon.backend.domain.webtoon.entity.Webtoon;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -15,6 +16,8 @@ public interface WebtoonRepository extends JpaRepository<Webtoon, Long> {
 
     Optional<Webtoon> findByIdAndUser_Id(Long id, Long userId);
 
+    /** 컷 이미지(홈·캘린더)를 쓰므로 생성 건을 함께 읽는다. */
+    @EntityGraph(attributePaths = "generation")
     Optional<Webtoon> findByUser_IdAndRecordDate(Long userId, LocalDate recordDate);
 
     /** 이 생성 건으로 이미 일기를 저장했는지 */
@@ -23,6 +26,8 @@ public interface WebtoonRepository extends JpaRepository<Webtoon, Long> {
     /** 이 생성 건으로 저장한 만화. 아직 저장 전이면 비어 있다. */
     Optional<Webtoon> findByGeneration_Id(Long generationId);
 
+    /** 날짜마다 썸네일(첫 컷)을 위해 생성 건이 필요하므로 함께 읽는다. */
+    @EntityGraph(attributePaths = "generation")
     List<Webtoon> findByUser_IdAndRecordDateBetweenOrderByRecordDateAsc(
             Long userId, LocalDate from, LocalDate to
     );

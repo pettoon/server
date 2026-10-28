@@ -23,6 +23,9 @@
 
 | 013 | `013_alter_webtoons_title_hashtags.sql` | `webtoons.title`, `webtoons.hashtags` (엔티티 반영. 태그는 `hashtags`에 저장) | - |
 | 014 | `014_create_photos.sql` | 사진 테이블 (`Photo` 엔티티) | - |
+| 015 | `015_insert_webtoon_tags_walk_hangang.sql` | 만화 태그 `WALK`(산책), `HANGANG`(한강) 추가. 개발 DB 반영(2026-10-28) | [공통코드 정리](../공통코드_정리.md) |
+| 016 | `016_create_stories_user_index.sql` | `stories (user_id, created_at DESC)` 인덱스. 개발 DB 반영(2026-10-28, 사용자 승인) | - |
+| 017 | `017_reorder_webtoon_styles.sql` | 그림체 카드 순서를 라인아트, 플랫 컬러, 행동 의인화로(`sort_order`). 개발 DB 반영(2026-10-28) | [공통코드 정리](../공통코드_정리.md) |
 | - | `seed_dev_test_data.sql` | 개발 DB 테스트 데이터(홈·캘린더·앨범·만화 생성 시험용). 번호 SQL이 아니라 필요할 때만 실행 | - |
 
 엔티티 코드는 [ENTITY_수정안.md](ENTITY_수정안.md)에 있습니다. SQL과 엔티티는 **같은 변경**이므로 함께 반영해야 합니다.

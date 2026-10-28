@@ -116,7 +116,8 @@ class WebtoonServiceTest {
         assertThat(response.days()).hasSize(2);
         assertThat(response.days().get(0).date()).isEqualTo(LocalDate.of(2026, 10, 13));
         assertThat(response.days().get(0).webtoonId()).isEqualTo(1L);
-        assertThat(response.days().get(0).thumbnailUrl()).isEqualTo("https://signed/w/1/result.png");
+        // 캘린더 리스트의 썸네일은 첫 컷이다
+        assertThat(response.days().get(0).thumbnailUrl()).isEqualTo("https://signed/w/1/cut-1.png");
         assertThat(response.days().get(0).content()).isEqualTo("하루");
         assertThat(response.days().get(0).tags()).containsExactly("MISTAKE");
         // 사용을 멈춘 태그여도 이름이 나온다
@@ -124,6 +125,20 @@ class WebtoonServiceTest {
         assertThat(response.days().get(1).tagNames()).isEmpty();
         assertThat(response.monthCount()).isEqualTo(6L);
         assertThat(response.totalCount()).isEqualTo(24L);
+    }
+
+    @Test
+    void 컷_정보가_없으면_캘린더_썸네일은_합성_이미지로_대신한다() {
+        LocalDate from = LocalDate.of(2026, 10, 12);
+        LocalDate to = LocalDate.of(2026, 10, 18);
+        Webtoon noCuts = webtoon(1L, LocalDate.of(2026, 10, 13), "하루", List.of());
+        ReflectionTestUtils.setField(noCuts.getGeneration(), "resultCutImageUrls", null);
+        when(webtoonRepository.findByUser_IdAndRecordDateBetweenOrderByRecordDateAsc(USER_ID, from, to))
+                .thenReturn(List.of(noCuts));
+
+        WebtoonCalendarResponse response = webtoonService.getCalendar(USER_ID, from, to);
+
+        assertThat(response.days().get(0).thumbnailUrl()).isEqualTo("https://signed/w/1/result.png");
     }
 
     @Test

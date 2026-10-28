@@ -190,11 +190,21 @@ public class WebtoonService {
         return new CalendarDayResponse(
                 webtoon.getRecordDate(),
                 webtoon.getId(),
-                toUrl(webtoon.getImageUrl()),
+                toUrl(firstCutOrImage(webtoon)),
                 webtoon.getContent(),
                 tags,
                 WebtoonTagNames.namesOf(tags, names)
         );
+    }
+
+    /**
+     * 캘린더 리스트의 썸네일은 첫 컷 하나다(2026-10-28 결정). 컷 정보가 없으면 합성 이미지로 대신한다.
+     * 갤러리(G-1)는 최종 디자인이 나올 때까지 합성 이미지를 쓴다.
+     */
+    private String firstCutOrImage(Webtoon webtoon) {
+        WebtoonGeneration generation = webtoon.getGeneration();
+        List<String> cuts = generation == null ? null : generation.getResultCutImageUrls();
+        return cuts == null || cuts.isEmpty() ? webtoon.getImageUrl() : cuts.get(0);
     }
 
     private WebtoonDetailResponse toDetail(Webtoon webtoon) {
