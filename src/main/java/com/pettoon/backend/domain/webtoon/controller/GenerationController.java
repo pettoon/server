@@ -4,7 +4,9 @@ import com.pettoon.backend.domain.webtoon.dto.GenerationCreateRequest;
 import com.pettoon.backend.domain.webtoon.dto.GenerationCreateResponse;
 import com.pettoon.backend.domain.webtoon.dto.GenerationDetailResponse;
 import com.pettoon.backend.domain.webtoon.dto.GenerationStatusResponse;
+import com.pettoon.backend.domain.webtoon.dto.RevisionCreateRequest;
 import com.pettoon.backend.domain.webtoon.service.GenerationCancelService;
+import com.pettoon.backend.domain.webtoon.service.RevisionService;
 import com.pettoon.backend.domain.webtoon.service.GenerationQueryService;
 import com.pettoon.backend.domain.webtoon.service.GenerationService;
 import com.pettoon.backend.global.common.BaseResponse;
@@ -36,6 +38,30 @@ public class GenerationController {
     private final GenerationService generationService;
     private final GenerationQueryService generationQueryService;
     private final GenerationCancelService generationCancelService;
+    private final RevisionService revisionService;
+
+    @Operation(
+            summary = "만화 컷 수정 요청",
+            description = "완성된 생성 건의 컷 하나(cutIndex)를 새 내용(prompt)으로 다시 만듭니다. 생성 건당 1회만 가능하고 "
+                    + "하루·월 횟수에 포함됩니다. revisionType이 SOURCE_IMAGE(원본 이미지 변경 후 수정)이면 그 컷의 원본 "
+                    + "사진을, COMPLETED_RESULT(완성된 결과에서 수정)이면 완성된 결과만 AI에 보냅니다. "
+                    + "새 generationId를 돌려주고, 앞의 생성 폴링(GET /webtoon-generations/{id})으로 결과를 받습니다. "
+                    + "다른 두 컷은 그대로이고 고친 컷만 바뀐 3컷이 결과로 옵니다."
+    )
+    @ApiResponse(responseCode = "200", description = "수정 시작 (status=PROCESSING)")
+    @ApiResponse(responseCode = "400", description = "잘못된 입력")
+    @ApiResponse(responseCode = "404", description = "내 생성 건이 아님 (4011)")
+    @ApiResponse(responseCode = "409", description = "완성 전(4013), 이미 수정함(4017), 수정한 결과는 다시 수정 불가(4018)")
+    @ApiResponse(responseCode = "429", description = "하루(4003)·월(4004) 한도 초과 또는 단시간 과다 요청(4005)")
+    @ApiResponse(responseCode = "503", description = "서비스 월 예산 초과(4006) 또는 처리 대기열이 가득 참(4009)")
+    @PostMapping("/{generationId}/revisions")
+    public ResponseEntity<BaseResponse<GenerationCreateResponse>> createRevision(
+            @AuthenticationPrincipal Long userId,
+            @PathVariable Long generationId,
+            @Valid @RequestBody RevisionCreateRequest request
+    ) {
+        return ResponseEntity.ok(BaseResponse.success(revisionService.create(userId, generationId, request)));
+    }
 
     @Operation(
             summary = "만화 생성 중단",

@@ -56,6 +56,47 @@ class GenerationCancelServiceTest {
     }
 
     @Test
+    void 호출_전에_중단한_컷_수정은_수정_기회를_돌려주려고_행을_지운다() {
+        WebtoonGeneration revision = WebtoonGeneration.createRevision(generation(), 2, "x",
+                LocalDateTime.of(2026, 10, 28, 14, 30));
+        ReflectionTestUtils.setField(revision, "id", 9L);
+        when(generationRepository.findByIdAndUserIdForUpdate(9L, 1L)).thenReturn(Optional.of(revision));
+        when(jobRunner.isCalling(9L)).thenReturn(false);
+
+        GenerationStatusResponse response = service.cancel(1L, 9L);
+
+        assertThat(response.status()).isEqualTo("CANCELED");
+        org.mockito.Mockito.verify(generationRepository).delete(revision);
+    }
+
+    @Test
+    void 호출_중에_중단한_컷_수정은_수정_기회를_쓴_것이라_행을_남긴다() {
+        WebtoonGeneration revision = WebtoonGeneration.createRevision(generation(), 2, "x",
+                LocalDateTime.of(2026, 10, 28, 14, 30));
+        ReflectionTestUtils.setField(revision, "id", 9L);
+        when(generationRepository.findByIdAndUserIdForUpdate(9L, 1L)).thenReturn(Optional.of(revision));
+        when(jobRunner.isCalling(9L)).thenReturn(true);
+
+        service.cancel(1L, 9L);
+
+        org.mockito.Mockito.verify(generationRepository, org.mockito.Mockito.never()).delete(
+                org.mockito.ArgumentMatchers.any(WebtoonGeneration.class));
+        assertThat(revision.getStatus()).isEqualTo("CANCELED");
+    }
+
+    @Test
+    void 처음_생성_건은_중단해도_행을_지우지_않는다() {
+        WebtoonGeneration generation = generation();
+        when(generationRepository.findByIdAndUserIdForUpdate(6L, 1L)).thenReturn(Optional.of(generation));
+        when(jobRunner.isCalling(6L)).thenReturn(false);
+
+        service.cancel(1L, 6L);
+
+        org.mockito.Mockito.verify(generationRepository, org.mockito.Mockito.never()).delete(
+                org.mockito.ArgumentMatchers.any(WebtoonGeneration.class));
+    }
+
+    @Test
     void 이미_호출_중이면_CANCELED가_되지만_한도에는_남는다() {
         WebtoonGeneration generation = generation();
         when(generationRepository.findByIdAndUserIdForUpdate(6L, 1L)).thenReturn(Optional.of(generation));

@@ -47,6 +47,18 @@ public class JdbcTestData {
                 ownerId, petId, aiRequestedAt);
     }
 
+    /** 컷 수정(REVISION) 건을 넣고 ID를 돌려준다. cutKeys는 컷 3개의 키다. */
+    public long insertRevision(long ownerId, long petId, long parentId, String resultKey, String... cutKeys) {
+        String cutsJson = "[\"" + String.join("\",\"", cutKeys) + "\"]";
+        jdbcTemplate.update(
+                "INSERT INTO webtoon_generations (user_id, pet_id, style, source_image_urls, status, kind, parent_id, "
+                        + "target_cut, result_image_url, result_cut_image_urls, created_at, updated_at) "
+                        + "VALUES (?, ?, 'LINE_ART', '[]' FORMAT JSON, 'SUCCEEDED', 'REVISION', ?, 2, ?, "
+                        + "'" + cutsJson + "' FORMAT JSON, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+                ownerId, petId, parentId, resultKey);
+        return jdbcTemplate.queryForObject("SELECT MAX(id) FROM webtoon_generations", Long.class);
+    }
+
     public long insertUser(long kakaoId) {
         jdbcTemplate.update(
                 "INSERT INTO users (kakao_id, nickname, notification_enabled, created_at, updated_at) "

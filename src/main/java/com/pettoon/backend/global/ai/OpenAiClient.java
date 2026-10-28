@@ -91,16 +91,27 @@ public class OpenAiClient implements AnimalClassifier, ImageGenerator {
 
     @Override
     public byte[] generate(byte[] mergedJpeg, String prompt) {
+        return edit(List.of(new EditImage("in.jpg", "image/jpeg", mergedJpeg)), prompt);
+    }
+
+    @Override
+    public byte[] edit(List<EditImage> images, String prompt) {
         String boundary = UUID.randomUUID().toString().replace("-", "");
-        ByteArrayOutputStream out = new ByteArrayOutputStream(mergedJpeg.length + 1024);
+        int total = images.stream().mapToInt(image -> image.content().length).sum();
+        ByteArrayOutputStream out = new ByteArrayOutputStream(total + 1024);
         writeField(out, boundary, "model", properties.imageModel());
         writeField(out, boundary, "size", "1024x1536");
         writeField(out, boundary, "n", "1");
         writeField(out, boundary, "prompt", prompt);
-        write(out, "--" + boundary + "\r\nContent-Disposition: form-data; name=\"image\"; filename=\"in.jpg\"\r\n"
-                + "Content-Type: image/jpeg\r\n\r\n");
-        out.writeBytes(mergedJpeg);
-        write(out, "\r\n--" + boundary + "--\r\n");
+        // 이미지가 한 장이면 image, 여러 장이면 image[]
+        String fieldName = images.size() == 1 ? "image" : "image[]";
+        for (EditImage image : images) {
+            write(out, "--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + fieldName
+                    + "\"; filename=\"" + image.filename() + "\"\r\nContent-Type: " + image.mimeType() + "\r\n\r\n");
+            out.writeBytes(image.content());
+            write(out, "\r\n");
+        }
+        write(out, "--" + boundary + "--\r\n");
 
         HttpRequest request = request("/v1/images/edits")
                 .header("Content-Type", "multipart/form-data; boundary=" + boundary)

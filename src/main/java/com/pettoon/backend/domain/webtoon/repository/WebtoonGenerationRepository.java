@@ -48,6 +48,12 @@ public interface WebtoonGenerationRepository extends JpaRepository<WebtoonGenera
     @Query("select p.id from Pet p where p.user.id = :userId")
     Optional<Long> findPetIdByUserId(@Param("userId") Long userId);
 
+    /** 이 생성 건에서 이미 컷 수정(REVISION)을 했는지. 수정은 생성 건당 1회다. */
+    boolean existsByParent_IdAndKind(Long parentId, String kind);
+
+    /** 이 생성 건의 컷 수정 건들. 만화를 지울 때 수정본 파일도 함께 정리하려고 쓴다. */
+    List<WebtoonGeneration> findByParent_Id(Long parentId);
+
     /** 오래 PROCESSING으로 남은 건. 서버가 재시작되어 작업이 사라진 경우다. */
     List<WebtoonGeneration> findByStatusAndCreatedAtBefore(String status, LocalDateTime before);
 }

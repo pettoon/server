@@ -37,6 +37,7 @@ class WebtoonDeletionServiceTest {
     private long commenterId;
     private long targetWebtoonId;
     private long targetGenerationId;
+    private long revisionId;
     private long otherWebtoonId;
     private long targetStoryId;
     private long otherStoryId;
@@ -61,6 +62,9 @@ class WebtoonDeletionServiceTest {
                         + "source_image_urls = '[\"dev/w/s1.jpg\",\"dev/w/s2.jpg\",\"dev/w/s3.jpg\"]' FORMAT JSON "
                         + "WHERE id = ?", "dev/w/target-merged.png", targetGenerationId);
         data.insertAlbumWebtoon(data.insertAlbum(ownerId, "앨범"), targetWebtoonId);
+        // 컷 수정(E-1)으로 만든 수정본: 부모 생성 건에 딸려 있고 파일이 있다
+        revisionId = data.insertRevision(ownerId, petId, targetGenerationId, "dev/w/rev-merged.png",
+                "dev/w/rev-c1.png", "dev/w/rev-c2.png", "dev/w/rev-c3.png");
 
         targetStoryId = data.insertStory(ownerId, targetWebtoonId);
         jdbcTemplate.update("UPDATE stories SET source_image_urls = '[\"dev/story/o1.jpg\"]' FORMAT JSON WHERE id = ?",
@@ -132,7 +136,18 @@ class WebtoonDeletionServiceTest {
                 "dev/w/target-merged.png",
                 "dev/w/c1.png", "dev/w/c2.png", "dev/w/c3.png",
                 "dev/w/s1.jpg", "dev/w/s2.jpg", "dev/w/s3.jpg",
-                "dev/story/o1.jpg");
+                "dev/story/o1.jpg",
+                "dev/w/rev-merged.png", "dev/w/rev-c1.png", "dev/w/rev-c2.png", "dev/w/rev-c3.png");
+    }
+
+    @Test
+    void 컷_수정본_행은_남기고_파일_참조만_비운다() {
+        service.deleteWithStories(webtoonRepository.findById(targetWebtoonId).orElseThrow());
+        entityManager.flush();
+
+        assertThat(data.count("webtoon_generations", "id = ?", revisionId)).isEqualTo(1);
+        assertThat(data.count("webtoon_generations", "id = ? AND result_image_url IS NULL "
+                + "AND result_cut_image_urls IS NULL", revisionId)).isEqualTo(1);
     }
 
     @Test

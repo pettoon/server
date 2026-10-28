@@ -104,6 +104,25 @@ class OpenAiClientTest {
     }
 
     @Test
+    void 이미지를_여러_장_보내면_image_배열_필드로_모두_보낸다() {
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 9};
+        responseBody = "{\"data\":[{\"b64_json\":\"" + Base64.getEncoder().encodeToString(png) + "\"}]}";
+
+        byte[] result = client("test-key").edit(List.of(
+                new ImageGenerator.EditImage("webtoon.png", "image/png", new byte[] {1, 2, 3}),
+                new ImageGenerator.EditImage("photo.jpg", "image/jpeg", new byte[] {4, 5, 6})), "redraw the middle panel");
+
+        assertThat(result).isEqualTo(png);
+        String sent = body.get();
+        assertThat(sent)
+                .contains("name=\"image[]\"; filename=\"webtoon.png\"", "Content-Type: image/png")
+                .contains("name=\"image[]\"; filename=\"photo.jpg\"", "Content-Type: image/jpeg")
+                .contains("redraw the middle panel")
+                .doesNotContain("name=\"image\";");
+        assertThat(sent.indexOf("webtoon.png")).as("첫 이미지가 고칠 대상").isLessThan(sent.indexOf("photo.jpg"));
+    }
+
+    @Test
     void 안전_정책으로_거부되면_거부_표시가_붙는다() {
         status = 400;
         responseBody = "{\"error\":{\"code\":\"content_policy_violation\",\"message\":\"blocked\"}}";

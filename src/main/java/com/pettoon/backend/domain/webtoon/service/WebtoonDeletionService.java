@@ -41,6 +41,18 @@ public class WebtoonDeletionService {
             addAll(files, generation.getResultCutImageUrls());
             addAll(files, generation.getSourceImageUrls());
             generation.clearFiles();
+
+            // 컷 수정(E-1)으로 만든 수정본 파일도 함께 정리한다.
+            List<WebtoonGeneration> revisions = entityManager
+                    .createQuery("select g from WebtoonGeneration g where g.parent.id = :parentId",
+                            WebtoonGeneration.class)
+                    .setParameter("parentId", generation.getId())
+                    .getResultList();
+            for (WebtoonGeneration revision : revisions) {
+                files.add(revision.getResultImageUrl());
+                addAll(files, revision.getResultCutImageUrls());
+                revision.clearFiles();
+            }
         }
 
         List<Story> stories = entityManager

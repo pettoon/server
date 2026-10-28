@@ -52,6 +52,8 @@ public enum CustomErrorCode {
     WEBTOON_ALREADY_SAVED(CONFLICT, 4014, "이미 저장한 만화예요."),
     WEBTOON_ALREADY_EXISTS(CONFLICT, 4015, "같은 날짜에 이미 만화가 있어요."),
     INVALID_TAG(BAD_REQUEST, 4016, "사용할 수 없는 태그가 있어요."),
+    REVISION_ALREADY_USED(CONFLICT, 4017, "이 만화는 이미 한 번 수정했어요. 수정은 한 번만 가능해요."),
+    REVISION_NOT_ALLOWED(CONFLICT, 4018, "수정한 결과는 다시 수정할 수 없어요."),
 
     // Album (5xxx)
     ALBUM_NOT_FOUND(NOT_FOUND, 5001, "앨범을 찾을 수 없습니다.");

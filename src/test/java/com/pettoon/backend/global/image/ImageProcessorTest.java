@@ -134,6 +134,49 @@ class ImageProcessorTest {
     }
 
     @Test
+    void 띠로_자르면_원래_띠_두께를_돌려주고_3등분이면_기본_두께를_돌려준다() throws IOException {
+        // 띠 높이가 각각 10, 14
+        BufferedImage banded = threePanels(120, 300, new int[][] {{95, 104}, {195, 208}});
+        BufferedImage noBands = threePanels(120, 300, new int[][] {});
+
+        assertThat(processor.splitPanels(encode(banded, "png")).gap()).isEqualTo(12);   // (10 + 14) / 2
+        assertThat(processor.splitPanels(encode(noBands, "png")).gap()).isEqualTo(ImageProcessor.DEFAULT_GAP);
+    }
+
+    @Test
+    void 컷을_이어_붙이면_컷_높이의_합과_띠로_된_PNG_한_장이_된다() throws IOException {
+        byte[] red = encode(solid(100, 40, Color.RED), "png");
+        byte[] green = encode(solid(100, 60, Color.GREEN), "png");
+        byte[] blue = encode(solid(100, 50, Color.BLUE), "png");
+
+        BufferedImage stacked = ImageIO.read(new ByteArrayInputStream(processor.stack(List.of(red, green, blue), 8)));
+
+        assertThat(stacked.getWidth()).isEqualTo(100);
+        assertThat(stacked.getHeight()).isEqualTo(40 + 60 + 50 + 16);
+        assertThat(stacked.getRGB(50, 20) & 0xFFFFFF).isEqualTo(Color.RED.getRGB() & 0xFFFFFF);
+        assertThat(stacked.getRGB(50, 44) & 0xFFFFFF).as("띠").isEqualTo(0xFFFFFF);
+        assertThat(stacked.getRGB(50, 78) & 0xFFFFFF).isEqualTo(Color.GREEN.getRGB() & 0xFFFFFF);
+        assertThat(stacked.getRGB(50, 150) & 0xFFFFFF).isEqualTo(Color.BLUE.getRGB() & 0xFFFFFF);
+    }
+
+    @Test
+    void 폭이_다른_컷은_첫_컷의_폭에_비율을_맞춘다() throws IOException {
+        byte[] first = encode(solid(100, 40, Color.RED), "png");
+        byte[] wider = encode(solid(200, 80, Color.GREEN), "png");   // 폭 100으로 줄이면 높이 40
+
+        BufferedImage stacked = ImageIO.read(new ByteArrayInputStream(processor.stack(List.of(first, wider), 10)));
+
+        assertThat(stacked.getWidth()).isEqualTo(100);
+        assertThat(stacked.getHeight()).isEqualTo(40 + 40 + 10);
+    }
+
+    @Test
+    void 읽을_수_없는_컷이면_예외이다() {
+        assertThatThrownBy(() -> processor.stack(List.of(new byte[] {1, 2}), 10))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void 읽을_수_없는_결과_이미지는_예외이다() {
         assertThatThrownBy(() -> processor.splitPanels(new byte[] {9, 9, 9}))
                 .isInstanceOf(IllegalArgumentException.class);

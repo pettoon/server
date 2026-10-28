@@ -35,7 +35,11 @@ public class GenerationCancelService {
         generation.markCanceled();
         if (!jobRunner.isCalling(generationId)) {
             generation.clearAiRequest();
+            if (generation.isRevision()) {
+                // 호출 전에 중단한 수정은 수정 기회(생성 건당 1회)도 쓰지 않은 것이라, 다시 할 수 있게 행을 지운다.
+                generationRepository.delete(generation);
+            }
         }
-        return new GenerationStatusResponse(generation.getId(), generation.getStatus());
+        return new GenerationStatusResponse(generation.getId(), WebtoonGeneration.CANCELED);
     }
 }

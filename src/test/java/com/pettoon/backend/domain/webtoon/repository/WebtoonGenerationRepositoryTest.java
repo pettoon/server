@@ -79,6 +79,22 @@ class WebtoonGenerationRepositoryTest {
     }
 
     @Test
+    void 컷_수정_건은_부모_기준으로_찾는다() {
+        JdbcTestData data = new JdbcTestData(jdbcTemplate);
+        long petId = jdbcTemplate.queryForObject("SELECT id FROM pets WHERE user_id = ?", Long.class, userId);
+        long parentId = jdbcTemplate.queryForObject(
+                "SELECT MIN(id) FROM webtoon_generations WHERE user_id = ?", Long.class, userId);
+        assertThat(repository.existsByParent_IdAndKind(parentId, "REVISION")).isFalse();
+
+        long revisionId = data.insertRevision(userId, petId, parentId, "m.png", "1.png", "2.png", "3.png");
+
+        assertThat(repository.existsByParent_IdAndKind(parentId, "REVISION")).isTrue();
+        assertThat(repository.existsByParent_IdAndKind(parentId, "CREATE")).isFalse();
+        assertThat(repository.findByParent_Id(parentId)).extracting("id").containsExactly(revisionId);
+        assertThat(repository.findByParent_Id(revisionId)).isEmpty();
+    }
+
+    @Test
     void 반려동물은_ID만_읽는다() {
         assertThat(repository.findPetIdByUserId(userId)).isPresent();
         assertThat(repository.findPetIdByUserId(999_999L)).isEmpty();

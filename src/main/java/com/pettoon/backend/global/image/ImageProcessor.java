@@ -49,8 +49,11 @@ public class ImageProcessor {
     private static final double MIN_PANEL_RATIO = 0.10;
 
     /** 컷 3장 (PNG) 과 자른 방식 */
-    public record Panels(List<byte[]> cuts, boolean byBands) {
+    public record Panels(List<byte[]> cuts, boolean byBands, int gap) {
     }
+
+    /** 띠를 찾지 못했을 때 컷 사이에 두는 흰 띠 높이 */
+    static final int DEFAULT_GAP = 12;
 
     /** 사진을 읽어 가운데를 정사각형으로 자르고 size×size로 맞춘다. 읽을 수 없는 파일은 INVALID_IMAGE. */
     public BufferedImage toSquare(byte[] source, int size) {
@@ -161,7 +164,11 @@ public class ImageProcessor {
         }
         log.info("결과 이미지를 {} 방식으로 3컷으로 잘랐습니다. height={} bands={}",
                 byBands ? "띠 기준" : "3등분", height, bands.size());
-        return new Panels(cuts, byBands);
+        // 컷을 다시 이어 붙일 때(E-1) 원래 띠 두께를 지키도록 두 띠의 평균 두께를 함께 돌려준다.
+        int gap = byBands
+                ? ((bands.get(0)[1] - bands.get(0)[0] + 1) + (bands.get(1)[1] - bands.get(1)[0] + 1)) / 2
+                : DEFAULT_GAP;
+        return new Panels(cuts, byBands, gap);
     }
 
     /** 흰 띠 구간 목록 [시작 행, 끝 행]. 위·아래 가장자리는 제외한다. */
@@ -211,7 +218,60 @@ public class ImageProcessor {
         return minMean > BAND_MIN_MEAN && maxStddev < BAND_MAX_STDDEV;
     }
 
-    private byte[] toJpeg(BufferedImage image) {
+    /**
+     * 컷 이미지(PNG)들을 위에서 아래로 gap만큼 흰 띠를 두고 이어 붙여 PNG 한 장으로 만든다.
+     * 폭이 다른 컷은 첫 컷의 폭에 비율을 맞춰 줄이거나 늘린다.
+     */
+    public byte[] stack(List<byte[]> cuts, int gap) {
+        List<BufferedImage> images = new ArrayList<>();
+        for (byte[] cut : cuts) {
+            try {
+                BufferedImage image = ImageIO.read(new ByteArrayInputStream(cut));
+                if (image == null) {
+                    throw new IllegalArgumentException("컷 이미지를 읽을 수 없습니다.");
+                }
+                images.add(image);
+            } catch (IOException e) {
+                throw new IllegalArgumentException("컷 이미지를 읽을 수 없습니다.", e);
+            }
+        }
+        int width = images.get(0).getWidth();
+        List<BufferedImage> fitted = new ArrayList<>();
+        int height = gap * (images.size() - 1);
+        for (BufferedImage image : images) {
+            if (image.getWidth() != width) {
+                int scaledHeight = Math.max(1, Math.round((float) image.getHeight() * width / image.getWidth()));
+                BufferedImage scaled = new BufferedImage(width, scaledHeight, BufferedImage.TYPE_INT_RGB);
+                Graphics2D g = scaled.createGraphics();
+                try {
+                    g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                    g.drawImage(image, 0, 0, width, scaledHeight, null);
+                } finally {
+                    g.dispose();
+                }
+                image = scaled;
+            }
+            fitted.add(image);
+            height += image.getHeight();
+        }
+
+        BufferedImage canvas = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = canvas.createGraphics();
+        try {
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, width, height);
+            int y = 0;
+            for (BufferedImage image : fitted) {
+                g.drawImage(image, 0, y, null);
+                y += image.getHeight() + gap;
+            }
+        } finally {
+            g.dispose();
+        }
+        return toPng(canvas);
+    }
+
+    public byte[] toJpeg(BufferedImage image) {
         ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
         try (ByteArrayOutputStream out = new ByteArrayOutputStream();
              MemoryCacheImageOutputStream stream = new MemoryCacheImageOutputStream(out)) {

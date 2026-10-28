@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.task.TaskExecutor;
@@ -20,7 +21,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 만화 생성의 비동기 구간: 이미지 생성 호출 → 3컷 자르기 → S3 업로드 → 결과 저장.
+ * 만화 생성(D-1)과 컷 수정(E-1)의 비동기 구간: 이미지 생성 호출 → 컷 정리 → S3 업로드 → 결과 저장.
  * 앱은 D-2로 폴링해서 결과를 받는다. 실패하면 FAILED로 바꾸고, 원문 오류는 로그에만 남긴다.
  */
 @Slf4j
@@ -33,6 +34,21 @@ public class GenerationJobRunner {
     /** 생성 작업에 필요한 값. 합친 사진은 메모리로 넘기고, 원본 사진은 S3에 남아 있다. */
     public record Job(Long generationId, Long userId, byte[] mergedJpeg, String prompt) {
     }
+
+    /**
+     * 컷 수정 작업에 필요한 값. 부모 생성 건의 완성된 이미지와 컷, (원본 이미지 변경 수정이면) 그 컷의 원본 사진 키를 쓴다.
+     *
+     * @param sourceKey 그 컷의 원본 사진 S3 키. 완성된 결과에서 수정이면 null
+     */
+    public record RevisionJob(Long generationId, Long userId, String parentMergedKey, List<String> parentCutKeys,
+                              String sourceKey, int cutIndex, String prompt) {
+    }
+
+    /** 처리 결과: 이어 붙인 3컷 합성 이미지와 컷 이미지들(모두 PNG) */
+    private record Result(byte[] merged, List<byte[]> cuts) {
+    }
+
+    private static final int SOURCE_PHOTO_SIZE = 768;
 
     private final TaskExecutor executor;
     private final ImageGenerator imageGenerator;
@@ -64,9 +80,50 @@ public class GenerationJobRunner {
         executor.execute(() -> run(job));
     }
 
+    /** 컷 수정 작업을 예약한다. 대기열이 가득 차면 RejectedExecutionException. */
+    public void submitRevision(RevisionJob job) throws RejectedExecutionException {
+        executor.execute(() -> runRevision(job));
+    }
+
     /** 이미지 생성 API를 호출 중인(호출을 시작했고 아직 끝나지 않은) 생성 건. 서버 한 대 기준의 메모리 값이다. */
     public boolean isCalling(Long generationId) {
         return calling.contains(generationId);
+    }
+
+    void run(Job job) {
+        process(job.generationId(), job.userId(), () -> {
+            byte[] png = imageGenerator.generate(job.mergedJpeg(), job.prompt());
+            return new Result(png, imageProcessor.splitPanels(png).cuts());
+        });
+    }
+
+    /**
+     * 완성된 3컷 이미지(와 원본 사진)를 보내 그 컷만 다시 그리게 하고, 결과에서 그 컷만 가져와 기존 컷과 교체한다.
+     * 다른 컷은 AI가 다시 그린 것을 쓰지 않고 부모의 컷 파일을 그대로 쓴다. 교체한 컷으로 합성 이미지를 다시 만든다.
+     */
+    void runRevision(RevisionJob job) {
+        process(job.generationId(), job.userId(), () -> {
+            byte[] parentMerged = storageService.get(job.parentMergedKey());
+            List<ImageGenerator.EditImage> images = new ArrayList<>();
+            images.add(new ImageGenerator.EditImage("webtoon.png", "image/png", parentMerged));
+            if (job.sourceKey() != null) {
+                byte[] photo = imageProcessor.toJpeg(
+                        imageProcessor.toSquare(storageService.get(job.sourceKey()), SOURCE_PHOTO_SIZE));
+                images.add(new ImageGenerator.EditImage("photo.jpg", "image/jpeg", photo));
+            }
+
+            byte[] edited = imageGenerator.edit(images, job.prompt());
+            ImageProcessor.Panels editedPanels = imageProcessor.splitPanels(edited);
+            int gap = imageProcessor.splitPanels(parentMerged).gap();
+
+            List<byte[]> cuts = new ArrayList<>();
+            for (int i = 0; i < job.parentCutKeys().size(); i++) {
+                cuts.add(i == job.cutIndex() - 1
+                        ? editedPanels.cuts().get(i)
+                        : storageService.get(job.parentCutKeys().get(i)));
+            }
+            return new Result(imageProcessor.stack(cuts, gap), cuts);
+        });
     }
 
     /**
@@ -85,35 +142,33 @@ public class GenerationJobRunner {
         return Boolean.TRUE.equals(go);
     }
 
-    void run(Job job) {
+    private void process(Long generationId, Long userId, Supplier<Result> produce) {
         try {
-            if (!beginCall(job.generationId())) {
-                log.info("호출 전에 중단된 생성 건이라 이미지 생성을 하지 않습니다. generationId={}", job.generationId());
+            if (!beginCall(generationId)) {
+                log.info("호출 전에 중단된 생성 건이라 이미지 생성을 하지 않습니다. generationId={}", generationId);
                 return;
             }
         } catch (RuntimeException e) {
-            log.error("생성 시작 확인 중 오류 generationId={}", job.generationId(), e);
-            fail(job, MESSAGE_FAILED);
+            log.error("생성 시작 확인 중 오류 generationId={}", generationId, e);
+            fail(generationId, MESSAGE_FAILED);
             return;
         }
         List<String> uploaded = new ArrayList<>();
         try {
-            byte[] png = imageGenerator.generate(job.mergedJpeg(), job.prompt());
-            ImageProcessor.Panels panels = imageProcessor.splitPanels(png);
+            Result result = produce.get();
 
-            String folder = uploadProperties.keyPrefix() + "/webtoon-result/" + job.userId() + "/"
-                    + job.generationId() + "/";
+            String folder = uploadProperties.keyPrefix() + "/webtoon-result/" + userId + "/" + generationId + "/";
             String mergedKey = folder + "merged.png";
-            upload(mergedKey, png, uploaded);
+            upload(mergedKey, result.merged(), uploaded);
             List<String> cutKeys = new ArrayList<>();
-            for (int i = 0; i < panels.cuts().size(); i++) {
+            for (int i = 0; i < result.cuts().size(); i++) {
                 String cutKey = folder + "cut-" + (i + 1) + ".png";
-                upload(cutKey, panels.cuts().get(i), uploaded);
+                upload(cutKey, result.cuts().get(i), uploaded);
                 cutKeys.add(cutKey);
             }
 
             Boolean saved = transaction.execute(status -> {
-                WebtoonGeneration generation = generationRepository.findByIdForUpdate(job.generationId()).orElse(null);
+                WebtoonGeneration generation = generationRepository.findByIdForUpdate(generationId).orElse(null);
                 if (generation == null || !generation.isProcessing()) {
                     return false;   // 그 사이 중단(취소)된 건
                 }
@@ -121,20 +176,20 @@ public class GenerationJobRunner {
                 return true;
             });
             if (!Boolean.TRUE.equals(saved)) {
-                log.info("중단된 생성 건의 결과를 버립니다. generationId={}", job.generationId());
+                log.info("중단된 생성 건의 결과를 버립니다. generationId={}", generationId);
                 deleteQuietly(uploaded);
             }
         } catch (AiCallException e) {
             log.warn("이미지 생성 실패 generationId={} status={} rejected={} : {}",
-                    job.generationId(), e.getStatus(), e.isContentRejected(), e.getMessage());
-            fail(job, e.isContentRejected() ? MESSAGE_REJECTED : MESSAGE_FAILED);
+                    generationId, e.getStatus(), e.isContentRejected(), e.getMessage());
+            fail(generationId, e.isContentRejected() ? MESSAGE_REJECTED : MESSAGE_FAILED);
             deleteQuietly(uploaded);
         } catch (Exception e) {
-            log.error("만화 생성 처리 중 오류 generationId={}", job.generationId(), e);
-            fail(job, MESSAGE_FAILED);
+            log.error("만화 생성 처리 중 오류 generationId={}", generationId, e);
+            fail(generationId, MESSAGE_FAILED);
             deleteQuietly(uploaded);
         } finally {
-            calling.remove(job.generationId());
+            calling.remove(generationId);
         }
     }
 
@@ -143,13 +198,13 @@ public class GenerationJobRunner {
         uploaded.add(key);
     }
 
-    private void fail(Job job, String message) {
+    private void fail(Long generationId, String message) {
         try {
-            transaction.executeWithoutResult(status -> generationRepository.findByIdForUpdate(job.generationId())
+            transaction.executeWithoutResult(status -> generationRepository.findByIdForUpdate(generationId)
                     .filter(WebtoonGeneration::isProcessing)
                     .ifPresent(generation -> generation.markFailed(message)));
         } catch (RuntimeException e) {
-            log.error("생성 실패 상태를 저장하지 못했습니다. generationId={}", job.generationId(), e);
+            log.error("생성 실패 상태를 저장하지 못했습니다. generationId={}", generationId, e);
         }
     }
 

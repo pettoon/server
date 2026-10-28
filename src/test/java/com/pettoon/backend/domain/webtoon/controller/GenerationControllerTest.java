@@ -3,7 +3,9 @@ package com.pettoon.backend.domain.webtoon.controller;
 import com.pettoon.backend.domain.webtoon.dto.GenerationCreateResponse;
 import com.pettoon.backend.domain.webtoon.dto.GenerationDetailResponse;
 import com.pettoon.backend.domain.webtoon.dto.GenerationStatusResponse;
+import com.pettoon.backend.domain.webtoon.dto.RevisionType;
 import com.pettoon.backend.domain.webtoon.service.GenerationCancelService;
+import com.pettoon.backend.domain.webtoon.service.RevisionService;
 import com.pettoon.backend.domain.webtoon.service.GenerationQueryService;
 import com.pettoon.backend.domain.webtoon.service.GenerationService;
 import com.pettoon.backend.global.exception.CustomErrorCode;
@@ -49,6 +51,9 @@ class GenerationControllerTest {
 
     @Mock
     private GenerationCancelService generationCancelService;
+
+    @Mock
+    private RevisionService revisionService;
 
     @InjectMocks
     private GenerationController controller;
@@ -96,6 +101,60 @@ class GenerationControllerTest {
                 .andExpect(jsonPath("$.data.prompt").value("산책"))
                 .andExpect(jsonPath("$.data.cuts.length()").value(3))
                 .andExpect(jsonPath("$.data.cuts[0]").value("https://signed/1"));
+    }
+
+    @Test
+    void 컷_수정을_요청하면_새_generationId와_남은_횟수를_돌려준다() throws Exception {
+        when(revisionService.create(org.mockito.ArgumentMatchers.eq(USER_ID), org.mockito.ArgumentMatchers.eq(6L),
+                org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new GenerationCreateResponse(55L, "PROCESSING", 1, 14));
+
+        mockMvc.perform(post("/api/webtoon-generations/6/revisions").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"revisionType\":\"SOURCE_IMAGE\",\"cutIndex\":2,\"prompt\":\"창밖을 봐요\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.generationId").value(55))
+                .andExpect(jsonPath("$.data.status").value("PROCESSING"))
+                .andExpect(jsonPath("$.data.remainingToday").value(1));
+
+        org.mockito.ArgumentCaptor<com.pettoon.backend.domain.webtoon.dto.RevisionCreateRequest> sent =
+                org.mockito.ArgumentCaptor.forClass(com.pettoon.backend.domain.webtoon.dto.RevisionCreateRequest.class);
+        org.mockito.Mockito.verify(revisionService).create(org.mockito.ArgumentMatchers.eq(USER_ID),
+                org.mockito.ArgumentMatchers.eq(6L), sent.capture());
+        org.assertj.core.api.Assertions.assertThat(sent.getValue().revisionType()).isEqualTo(RevisionType.SOURCE_IMAGE);
+        org.assertj.core.api.Assertions.assertThat(sent.getValue().cutIndex()).isEqualTo(2);
+    }
+
+    @Test
+    void 컷_수정_요청이_잘못되면_400이다() throws Exception {
+        String[] bodies = {
+                "{}",
+                "{\"cutIndex\":2,\"prompt\":\"x\"}",
+                "{\"revisionType\":\"SOURCE_IMAGE\",\"prompt\":\"x\"}",
+                "{\"revisionType\":\"SOURCE_IMAGE\",\"cutIndex\":0,\"prompt\":\"x\"}",
+                "{\"revisionType\":\"SOURCE_IMAGE\",\"cutIndex\":4,\"prompt\":\"x\"}",
+                "{\"revisionType\":\"SOURCE_IMAGE\",\"cutIndex\":2,\"prompt\":\"  \"}",
+                "{\"revisionType\":\"SOURCE_IMAGE\",\"cutIndex\":2}",
+                "{\"revisionType\":\"SOURCE_IMAGE\",\"cutIndex\":2,\"prompt\":\"" + "가".repeat(101) + "\"}",
+                "{\"revisionType\":\"NOPE\",\"cutIndex\":2,\"prompt\":\"x\"}",
+        };
+        for (String body : bodies) {
+            mockMvc.perform(post("/api/webtoon-generations/6/revisions").contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(revisionService);
+    }
+
+    @Test
+    void 이미_수정한_생성_건은_409이다() throws Exception {
+        when(revisionService.create(org.mockito.ArgumentMatchers.eq(USER_ID), org.mockito.ArgumentMatchers.eq(6L),
+                org.mockito.ArgumentMatchers.any()))
+                .thenThrow(new CustomException(CustomErrorCode.REVISION_ALREADY_USED));
+
+        mockMvc.perform(post("/api/webtoon-generations/6/revisions").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"revisionType\":\"COMPLETED_RESULT\",\"cutIndex\":1,\"prompt\":\"x\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(4017));
     }
 
     @Test

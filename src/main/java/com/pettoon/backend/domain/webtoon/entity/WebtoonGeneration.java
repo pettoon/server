@@ -81,6 +81,8 @@ public class WebtoonGeneration extends BaseEntity {
     public static final String SUCCEEDED = "SUCCEEDED";
     public static final String FAILED = "FAILED";
     public static final String CANCELED = "CANCELED";
+    public static final String KIND_CREATE = "CREATE";
+    public static final String KIND_REVISION = "REVISION";
 
     /** 처음 생성(CREATE) 건. 이미지 생성 API를 호출하기 직전에 만들며 ai_requested_at이 한도에 포함된다. */
     public static WebtoonGeneration create(User user, Pet pet, String prompt, String style,
@@ -97,6 +99,31 @@ public class WebtoonGeneration extends BaseEntity {
         generation.recordDate = recordDate;
         generation.aiRequestedAt = aiRequestedAt;
         return generation;
+    }
+
+    /**
+     * 컷 수정(E-1) 건. 부모 생성 건당 1건만 만들 수 있다. 사용자·반려동물·그림체·기록 날짜는 부모를 따르고,
+     * 원본 사진은 부모의 것을 쓰므로 source_image_urls는 빈 목록으로 둔다.
+     */
+    public static WebtoonGeneration createRevision(WebtoonGeneration parent, int targetCut, String prompt,
+                                                   LocalDateTime aiRequestedAt) {
+        WebtoonGeneration revision = new WebtoonGeneration();
+        revision.user = parent.user;
+        revision.pet = parent.pet;
+        revision.parent = parent;
+        revision.targetCut = targetCut;
+        revision.prompt = prompt;
+        revision.style = parent.style;
+        revision.sourceImageUrls = new java.util.ArrayList<>();
+        revision.status = PROCESSING;
+        revision.kind = KIND_REVISION;
+        revision.recordDate = parent.recordDate;
+        revision.aiRequestedAt = aiRequestedAt;
+        return revision;
+    }
+
+    public boolean isRevision() {
+        return KIND_REVISION.equals(kind);
     }
 
     public boolean isProcessing() {
