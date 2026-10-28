@@ -1,6 +1,8 @@
 package com.pettoon.backend.domain.webtoon.controller;
 
 import com.pettoon.backend.domain.webtoon.dto.GenerationCreateResponse;
+import com.pettoon.backend.domain.webtoon.dto.GenerationDetailResponse;
+import com.pettoon.backend.domain.webtoon.service.GenerationQueryService;
 import com.pettoon.backend.domain.webtoon.service.GenerationService;
 import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
@@ -25,6 +27,7 @@ import java.util.Map;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -38,6 +41,9 @@ class GenerationControllerTest {
 
     @Mock
     private GenerationService generationService;
+
+    @Mock
+    private GenerationQueryService generationQueryService;
 
     @InjectMocks
     private GenerationController controller;
@@ -71,6 +77,30 @@ class GenerationControllerTest {
                 .andExpect(jsonPath("$.data.status").value("PROCESSING"))
                 .andExpect(jsonPath("$.data.remainingToday").value(1))
                 .andExpect(jsonPath("$.data.remainingThisMonth").value(14));
+    }
+
+    @Test
+    void 생성_상태를_조회한다() throws Exception {
+        when(generationQueryService.getDetail(USER_ID, 6L)).thenReturn(new GenerationDetailResponse(
+                6L, "SUCCEEDED", null, "산책", List.of("https://signed/1", "https://signed/2", "https://signed/3"), null));
+
+        mockMvc.perform(get("/api/webtoon-generations/6"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.generationId").value(6))
+                .andExpect(jsonPath("$.data.status").value("SUCCEEDED"))
+                .andExpect(jsonPath("$.data.prompt").value("산책"))
+                .andExpect(jsonPath("$.data.cuts.length()").value(3))
+                .andExpect(jsonPath("$.data.cuts[0]").value("https://signed/1"));
+    }
+
+    @Test
+    void 남의_생성_내역은_404이다() throws Exception {
+        when(generationQueryService.getDetail(USER_ID, 99L))
+                .thenThrow(new CustomException(CustomErrorCode.GENERATION_NOT_FOUND));
+
+        mockMvc.perform(get("/api/webtoon-generations/99"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value(4011));
     }
 
     @Test

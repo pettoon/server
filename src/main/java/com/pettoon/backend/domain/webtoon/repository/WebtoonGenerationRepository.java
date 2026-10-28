@@ -14,6 +14,9 @@ import java.util.Optional;
 
 public interface WebtoonGenerationRepository extends JpaRepository<WebtoonGeneration, Long> {
 
+    /** 내 생성 건만 조회한다. 남의 것이면 비어 있다. */
+    Optional<WebtoonGeneration> findByIdAndUser_Id(Long id, Long userId);
+
     /** from 이상 to 미만에 이미지 생성 API를 호출한 건수. 호출 전에 끝난 건(ai_requested_at이 NULL)은 세지 않는다. */
     long countByUser_IdAndAiRequestedAtGreaterThanEqualAndAiRequestedAtLessThan(
             Long userId, LocalDateTime from, LocalDateTime to);

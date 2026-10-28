@@ -2,6 +2,8 @@ package com.pettoon.backend.domain.webtoon.controller;
 
 import com.pettoon.backend.domain.webtoon.dto.GenerationCreateRequest;
 import com.pettoon.backend.domain.webtoon.dto.GenerationCreateResponse;
+import com.pettoon.backend.domain.webtoon.dto.GenerationDetailResponse;
+import com.pettoon.backend.domain.webtoon.service.GenerationQueryService;
 import com.pettoon.backend.domain.webtoon.service.GenerationService;
 import com.pettoon.backend.global.common.BaseResponse;
 
@@ -15,6 +17,8 @@ import lombok.RequiredArgsConstructor;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -28,6 +32,22 @@ import org.springframework.web.bind.annotation.RestController;
 public class GenerationController {
 
     private final GenerationService generationService;
+    private final GenerationQueryService generationQueryService;
+
+    @Operation(
+            summary = "만화 생성 상태 조회",
+            description = "생성 중 화면이 폴링하는 API입니다. status가 SUCCEEDED이면 cuts에 컷 1~3의 임시 이미지 주소가, "
+                    + "FAILED이면 errorMessage가 채워집니다. PROCESSING일 때 stage로 진행 문구를 고를 수 있습니다."
+    )
+    @ApiResponse(responseCode = "200", description = "조회 성공")
+    @ApiResponse(responseCode = "404", description = "내 생성 내역이 아님 (4011)")
+    @GetMapping("/{generationId}")
+    public ResponseEntity<BaseResponse<GenerationDetailResponse>> getDetail(
+            @AuthenticationPrincipal Long userId,
+            @PathVariable Long generationId
+    ) {
+        return ResponseEntity.ok(BaseResponse.success(generationQueryService.getDetail(userId, generationId)));
+    }
 
     @Operation(
             summary = "만화 생성 요청",
