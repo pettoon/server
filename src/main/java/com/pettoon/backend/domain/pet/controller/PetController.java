@@ -67,10 +67,17 @@ public class PetController {
             summary = "반려동물 정보 조회",
             description = "로그인한 사용자의 반려동물 정보를 조회합니다."
     )
-    @ApiResponse(responseCode = "200", description = "반려동물 정보 조회 성공")
+    @ApiResponse(
+            responseCode = "200",
+            description = "반려동물 정보 조회 성공"
+    )
     @GetMapping("/me")
-    public ResponseEntity<BaseResponse<PetDetailResponse>> getMyPet() {
-        return notImplemented();
+    public ResponseEntity<BaseResponse<PetDetailResponse>> getMyPet(
+            @AuthenticationPrincipal Long userId
+    ) {
+        PetDetailResponse response = petService.getMyPet(userId);
+
+        return ResponseEntity.ok(BaseResponse.success(response));
     }
 
 
