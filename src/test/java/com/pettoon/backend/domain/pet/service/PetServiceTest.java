@@ -31,6 +31,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.time.LocalDate;
+import java.time.Period;
 import java.util.List;
 import java.util.Optional;
 
@@ -110,6 +111,10 @@ class PetServiceTest {
 
         when(savedPet.getId()).thenReturn(petId);
     }
+
+    // =========================
+    // 반려동물 등록 테스트
+    // =========================
 
     @Test
     void 반려동물_등록에_성공한다() {
@@ -222,6 +227,7 @@ class PetServiceTest {
 
         verify(petRepository).saveAndFlush(any(Pet.class));
     }
+
     @Test
     void 존재하지_않는_사용자는_등록할_수_없다() {
         // given
@@ -288,19 +294,75 @@ class PetServiceTest {
         verifyNoInteractions(storageService);
     }
 
+    // Issue #25: 이미지 선택 항목
     @Test
-    void 프로필_이미지가_없으면_예외가_발생한다() {
+    void 프로필_이미지_없이_반려동물을_등록할_수_있다() {
         // given
         mockExistingUser();
+        mockSuccessfulSave(6L);
 
-        // when & then
-        assertThatThrownBy(() ->
+        // when
+        PetCreateResponse response =
                 petService.createPet(
                         USER_ID,
                         request,
                         null
-                )
-        ).isInstanceOf(CustomException.class);
+                );
+
+        // then
+        assertThat(response.petId()).isEqualTo(6L);
+
+        ArgumentCaptor<Pet> petCaptor =
+                ArgumentCaptor.forClass(Pet.class);
+
+        verify(petRepository).saveAndFlush(petCaptor.capture());
+
+        assertThat(petCaptor.getValue().getProfileImageKey())
+                .isNull();
+
+        verifyNoInteractions(storageService);
+    }
+
+    // Issue #25: 모든 선택 항목 생략
+    @Test
+    void 선택_항목을_모두_생략해도_반려동물을_등록할_수_있다() {
+        // given
+        mockExistingUser();
+        mockSuccessfulSave(7L);
+
+        PetCreateRequest optionalRequest = new PetCreateRequest(
+                "초코",
+                PetGender.MALE,
+                null,
+                PetSpecies.DOG,
+                null
+        );
+
+        // when
+        PetCreateResponse response =
+                petService.createPet(
+                        USER_ID,
+                        optionalRequest,
+                        null
+                );
+
+        // then
+        assertThat(response.petId()).isEqualTo(7L);
+
+        ArgumentCaptor<Pet> petCaptor =
+                ArgumentCaptor.forClass(Pet.class);
+
+        verify(petRepository).saveAndFlush(petCaptor.capture());
+
+        Pet savedPet = petCaptor.getValue();
+
+        assertThat(savedPet.getName()).isEqualTo("초코");
+        assertThat(savedPet.getGender()).isEqualTo(PetGender.MALE);
+        assertThat(savedPet.getSpecies()).isEqualTo(PetSpecies.DOG);
+
+        assertThat(savedPet.getBirthDate()).isNull();
+        assertThat(savedPet.getBreed()).isNull();
+        assertThat(savedPet.getProfileImageKey()).isNull();
 
         verifyNoInteractions(storageService);
     }
@@ -466,6 +528,11 @@ class PetServiceTest {
         verify(petRepository, never())
                 .saveAndFlush(any(Pet.class));
     }
+
+    // =========================
+    // 반려동물 조회 테스트
+    // =========================
+
     @Test
     void 내_반려동물_조회에_성공한다() {
         // given
@@ -494,7 +561,7 @@ class PetServiceTest {
         assertThat(response.name()).isEqualTo("초코");
         assertThat(response.gender()).isEqualTo("MALE");
         assertThat(response.age()).isEqualTo(
-                java.time.Period.between(birthDate, LocalDate.now()).getYears()
+                Period.between(birthDate, LocalDate.now()).getYears()
         );
         assertThat(response.birthDate()).isEqualTo("2023-05-15");
         assertThat(response.species()).isEqualTo("DOG");
@@ -513,7 +580,9 @@ class PetServiceTest {
         assertThatThrownBy(() -> petService.getMyPet(USER_ID))
                 .isInstanceOf(CustomException.class)
                 .satisfies(exception -> {
-                    CustomException customException = (CustomException) exception;
+                    CustomException customException =
+                            (CustomException) exception;
+
                     assertThat(customException.getCustomErrorCode())
                             .isEqualTo(CustomErrorCode.PET_NOT_FOUND);
                 });
@@ -554,6 +623,43 @@ class PetServiceTest {
                 anyString()
         );
     }
+
+    // Issue #25: 선택 항목이 없는 반려동물 조회
+    @Test
+    void 선택_항목이_없는_반려동물도_조회할_수_있다() {
+        // given
+        Pet pet = Pet.create(
+                mock(User.class),
+                "초코",
+                PetSpecies.DOG,
+                null,
+                PetGender.MALE,
+                null,
+                null
+        );
+
+        when(petRepository.findByUserId(USER_ID))
+                .thenReturn(Optional.of(pet));
+
+        // when
+        PetDetailResponse response = petService.getMyPet(USER_ID);
+
+        // then
+        assertThat(response.name()).isEqualTo("초코");
+        assertThat(response.gender()).isEqualTo("MALE");
+        assertThat(response.species()).isEqualTo("DOG");
+
+        assertThat(response.age()).isNull();
+        assertThat(response.birthDate()).isNull();
+        assertThat(response.breed()).isNull();
+        assertThat(response.profileImageUrl()).isNull();
+
+        verifyNoInteractions(storageService);
+    }
+
+    // =========================
+    // 반려동물 수정 테스트
+    // =========================
 
     private Pet createExistingPet() {
         return Pet.create(
@@ -954,5 +1060,4 @@ class PetServiceTest {
             TransactionSynchronizationManager.clearSynchronization();
         }
     }
-
 }

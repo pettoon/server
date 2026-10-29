@@ -36,7 +36,7 @@ public class PetController {
 
     @Operation(
             summary = "반려동물 등록",
-            description = "반려동물 정보와 프로필 사진을 함께 등록합니다."
+            description = "반려동물 정보를 등록합니다. 생일, 품종, 프로필 사진은 선택 항목입니다."
     )
     @ApiResponse(
             responseCode = "200",
@@ -55,7 +55,11 @@ public class PetController {
             )
             @RequestPart("request") PetCreateRequest request,
 
-            @RequestPart("profileImage") MultipartFile profileImage
+            @Parameter(description = "반려동물 프로필 이미지 (선택)")
+            @RequestPart(
+                    value = "profileImage",
+                    required = false
+            ) MultipartFile profileImage
     ) {
         PetCreateResponse response =
                 petService.createPet(userId, request, profileImage);
