@@ -100,6 +100,7 @@ public class StoryController {
     }
 
 
+
     @Operation(
             summary = "스토리 삭제",
             description = "본인이 작성한 스토리를 삭제합니다."
@@ -107,11 +108,18 @@ public class StoryController {
     @ApiResponse(responseCode = "200", description = "스토리 삭제 성공")
     @DeleteMapping("/{storyId}")
     public ResponseEntity<BaseResponse<Void>> deleteStory(
+            @AuthenticationPrincipal Long userId,
+
             @Parameter(description = "스토리 ID", example = "25")
             @PathVariable Long storyId
     ) {
-        return notImplemented();
+        storyService.deleteStory(userId, storyId);
+
+        return ResponseEntity.ok(
+                BaseResponse.success(null)
+        );
     }
+
 
     @Operation(
             summary = "스토리 좋아요 등록",

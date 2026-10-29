@@ -367,4 +367,63 @@ class StoryServiceTest {
         return story;
     }
 
+
+    @Test
+    void 스토리_삭제에_성공한다() {
+        // given
+        Long storyId = 12L;
+
+        Story story = mock(Story.class);
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.of(story));
+
+        when(story.getUser()).thenReturn(user);
+        when(user.getId()).thenReturn(userId);
+
+        // when
+        storyService.deleteStory(userId, storyId);
+
+        // then
+        verify(storyRepository).delete(story);
+    }
+
+    @Test
+    void 존재하지_않는_스토리는_삭제할_수_없다() {
+        // given
+        Long storyId = 999L;
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.empty());
+
+        // when & then
+        assertThatThrownBy(() ->
+                storyService.deleteStory(userId, storyId)
+        ).isInstanceOf(CustomException.class);
+
+        verify(storyRepository, never()).delete(any(Story.class));
+    }
+
+    @Test
+    void 다른_사용자의_스토리는_삭제할_수_없다() {
+        // given
+        Long storyId = 12L;
+
+        Story story = mock(Story.class);
+        User otherUser = mock(User.class);
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.of(story));
+
+        when(story.getUser()).thenReturn(otherUser);
+        when(otherUser.getId()).thenReturn(2L);
+
+        // when & then
+        assertThatThrownBy(() ->
+                storyService.deleteStory(userId, storyId)
+        ).isInstanceOf(CustomException.class);
+
+        verify(storyRepository, never()).delete(any(Story.class));
+    }
+
 }

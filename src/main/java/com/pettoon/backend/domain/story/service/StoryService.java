@@ -119,4 +119,25 @@ public class StoryService {
     }
 
 
+    @Transactional
+    public void deleteStory(Long userId, Long storyId) {
+
+        // 1. 스토리 조회
+        Story story = storyRepository.findById(storyId)
+                .orElseThrow(() -> new CustomException(
+                        CustomErrorCode.STORY_NOT_FOUND
+                ));
+
+        // 2. 작성자 권한 검증
+        if (!story.getUser().getId().equals(userId)) {
+            throw new CustomException(
+                    CustomErrorCode.STORY_DELETE_ACCESS_DENIED
+            );
+        }
+
+        // 3. 스토리 삭제
+        storyRepository.delete(story);
+    }
+
+
 }
