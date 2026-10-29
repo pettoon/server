@@ -57,7 +57,10 @@ public enum CustomErrorCode {
     REVISION_ALREADY_SELECTED(CONFLICT, 4019, "이미 선택을 마친 수정이에요."),
 
     // Album (5xxx)
-    ALBUM_NOT_FOUND(NOT_FOUND, 5001, "앨범을 찾을 수 없습니다.");
+    ALBUM_NOT_FOUND(NOT_FOUND, 5001, "앨범을 찾을 수 없습니다."),
+
+    // Story (6xxx)
+    STORY_NOT_FOUND(NOT_FOUND, 6001, "스토리를 찾을 수 없습니다.");
 
     private final HttpStatus httpStatus;
     private final int code;

@@ -2,6 +2,7 @@
 package com.pettoon.backend.domain.story.controller;
 
 import com.pettoon.backend.domain.story.dto.*;
+import com.pettoon.backend.domain.story.service.StoryService;
 import com.pettoon.backend.global.common.BaseResponse;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -10,15 +11,22 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 @Tag(name = "Story", description = "스토리 및 댓글 관리 API")
 @SecurityRequirement(name = "bearerAuth")
 @RestController
+@RequiredArgsConstructor
 @RequestMapping("/api/stories")
 public class StoryController {
+
+    private final StoryService storyService;
 
     @Operation(
             summary = "전체 스토리 목록 조회",
@@ -54,14 +62,19 @@ public class StoryController {
 
     @Operation(
             summary = "스토리 등록",
-            description = "웹툰과 원본 사진, 내용을 이용하여 스토리를 등록합니다."
+            description = "내 웹툰을 선택하고 내용과 공개 범위를 설정하여 스토리를 등록합니다."
     )
     @ApiResponse(responseCode = "200", description = "스토리 등록 성공")
     @PostMapping
     public ResponseEntity<BaseResponse<StoryCreateResponse>> createStory(
-            @RequestBody StoryCreateRequest request
+            @AuthenticationPrincipal Long userId,
+            @Valid @RequestBody StoryCreateRequest request
     ) {
-        return notImplemented();
+        return ResponseEntity.ok(
+                BaseResponse.success(
+                        storyService.createStory(userId, request)
+                )
+        );
     }
 
     @Operation(
@@ -188,9 +201,7 @@ public class StoryController {
     ) {
         return notImplemented();
     }
-
-*/
-    // ==================== 미구현 API 공통 처리 ====================
+    */
 
     private <T> ResponseEntity<BaseResponse<T>> notImplemented() {
         return ResponseEntity
