@@ -47,4 +47,16 @@ public class Story extends BaseEntity {
 
         return story;
     }
+
+
+    public void update(String content, StoryVisibility visibility) {
+        if (content != null) {
+            this.content = content;
+        }
+
+        if (visibility != null) {
+            this.visibility = visibility;
+        }
+    }
+
 }

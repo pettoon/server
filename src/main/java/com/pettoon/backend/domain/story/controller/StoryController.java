@@ -77,20 +77,28 @@ public class StoryController {
         );
     }
 
+
     @Operation(
             summary = "스토리 수정",
-            description = "본인이 작성한 스토리의 정보를 수정합니다."
+            description = "본인이 작성한 스토리의 내용과 공개 범위를 수정합니다."
     )
     @ApiResponse(responseCode = "200", description = "스토리 수정 성공")
     @PatchMapping("/{storyId}")
     public ResponseEntity<BaseResponse<StoryUpdateResponse>> updateStory(
+            @AuthenticationPrincipal Long userId,
+
             @Parameter(description = "스토리 ID", example = "25")
             @PathVariable Long storyId,
 
-            @RequestBody StoryUpdateRequest request
+            @Valid @RequestBody StoryUpdateRequest request
     ) {
-        return notImplemented();
+        return ResponseEntity.ok(
+                BaseResponse.success(
+                        storyService.updateStory(userId, storyId, request)
+                )
+        );
     }
+
 
     @Operation(
             summary = "스토리 삭제",
