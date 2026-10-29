@@ -1,0 +1,73 @@
+package com.pettoon.backend.domain.story.service;
+
+import com.pettoon.backend.domain.story.dto.StoryCreateRequest;
+import com.pettoon.backend.domain.story.dto.StoryCreateResponse;
+import com.pettoon.backend.domain.story.entity.Story;
+import com.pettoon.backend.domain.story.repository.StoryRepository;
+import com.pettoon.backend.domain.user.entity.User;
+import com.pettoon.backend.domain.webtoon.entity.Webtoon;
+import com.pettoon.backend.domain.webtoon.repository.WebtoonRepository;
+import com.pettoon.backend.domain.user.repository.UserRepository;
+import com.pettoon.backend.global.exception.CustomErrorCode;
+import com.pettoon.backend.global.exception.CustomException;
+import com.pettoon.backend.global.storage.StorageService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class StoryService {
+
+    private final StoryRepository storyRepository;
+    private final WebtoonRepository webtoonRepository;
+    private final UserRepository userRepository;
+    private final StorageService storageService;
+
+
+    @Transactional
+    public StoryCreateResponse createStory(
+            Long userId,
+            StoryCreateRequest request
+    ) {
+        // 1. 로그인 사용자 조회
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new CustomException(
+                        CustomErrorCode.INVALID_ACCESS_TOKEN
+                ));
+
+        // 2. 웹툰 조회 및 소유권 검증
+        Webtoon webtoon = webtoonRepository
+                .findByIdAndUser_Id(request.webtoonId(), userId)
+                .orElseThrow(() -> new CustomException(
+                        CustomErrorCode.WEBTOON_NOT_FOUND
+                ));
+
+        // 3. 스토리 생성
+        Story story = Story.create(
+                user,
+                webtoon,
+                request.content(),
+                request.visibility()
+        );
+
+        // 4. 스토리 저장
+        Story savedStory = storyRepository.save(story);
+
+        // 5. 웹툰 이미지 URL 변환
+        String imageUrl = storageService.presignGet(
+                webtoon.getImageUrl()
+        );
+
+        // 6. 응답 DTO 반환
+        return new StoryCreateResponse(
+                savedStory.getId(),
+                webtoon.getId(),
+                imageUrl,
+                savedStory.getVisibility().name(),
+                savedStory.getCreatedAt().toString()
+        );
+    }
+
+
+}

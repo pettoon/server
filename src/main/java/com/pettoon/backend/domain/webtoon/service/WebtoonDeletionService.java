@@ -59,7 +59,6 @@ public class WebtoonDeletionService {
                 .createQuery("select s from Story s where s.webtoon.id = :webtoonId", Story.class)
                 .setParameter("webtoonId", webtoonId)
                 .getResultList();
-        stories.forEach(story -> addAll(files, story.getSourceImageUrls()));
 
         if (!stories.isEmpty()) {
             List<Long> storyIds = stories.stream().map(Story::getId).toList();

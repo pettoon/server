@@ -21,7 +21,7 @@ public class SwaggerConfig {
                         new SecurityRequirement().addList("BearerAuth")
                 )
                 .schemaRequirement(
-                        "BearerAuth",
+                        "bearerAuth",
                         new SecurityScheme()
                                 .type(SecurityScheme.Type.HTTP)
                                 .scheme("bearer")

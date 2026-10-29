@@ -1,4 +1,3 @@
-
 package com.pettoon.backend.domain.story.entity;
 
 import com.pettoon.backend.domain.user.entity.User;
@@ -8,11 +7,6 @@ import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
-
-import java.util.ArrayList;
-import java.util.List;
 
 @Entity
 @Table(name = "stories")
@@ -32,13 +26,25 @@ public class Story extends BaseEntity {
     @JoinColumn(name = "webtoon_id", nullable = false)
     private Webtoon webtoon;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "source_image_urls", nullable = false)
-    private List<String> sourceImageUrls = new ArrayList<>();
-
-    @Column(name = "content", columnDefinition = "TEXT")
+    @Column(name = "content", length = 100)
     private String content;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "visibility", nullable = false, length = 20)
-    private String visibility;
+    private StoryVisibility visibility;
+
+    public static Story create(
+            User user,
+            Webtoon webtoon,
+            String content,
+            StoryVisibility visibility
+    ) {
+        Story story = new Story();
+        story.user = user;
+        story.webtoon = webtoon;
+        story.content = content;
+        story.visibility = visibility;
+
+        return story;
+    }
 }
