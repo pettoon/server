@@ -3,6 +3,8 @@ package com.pettoon.backend.domain.story.service;
 
 import com.pettoon.backend.domain.story.dto.StoryCreateRequest;
 import com.pettoon.backend.domain.story.dto.StoryCreateResponse;
+import com.pettoon.backend.domain.story.dto.StoryUpdateRequest;
+import com.pettoon.backend.domain.story.dto.StoryUpdateResponse;
 import com.pettoon.backend.domain.story.entity.Story;
 import com.pettoon.backend.domain.story.entity.StoryVisibility;
 import com.pettoon.backend.domain.story.repository.StoryRepository;
@@ -190,4 +192,238 @@ class StoryServiceTest {
         verifyNoInteractions(storyRepository);
         verifyNoInteractions(storageService);
     }
+
+
+    @Test
+    void 스토리_수정에_성공한다() {
+        // given
+        Long storyId = 12L;
+
+        StoryUpdateRequest request = new StoryUpdateRequest(
+                "오늘 초코랑 공원에서 놀았어요!",
+                StoryVisibility.FRIENDS
+        );
+
+        Story story = createMockStory(storyId);
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.of(story));
+
+        when(story.getContent())
+                .thenReturn("오늘 초코랑 공원에서 놀았어요!");
+
+        when(story.getVisibility())
+                .thenReturn(StoryVisibility.FRIENDS);
+
+        when(storageService.presignGet("test/webtoon.png"))
+                .thenReturn("https://example.com/webtoon.png");
+
+        // when
+        StoryUpdateResponse response =
+                storyService.updateStory(userId, storyId, request);
+
+        // then
+        verify(story).update(
+                "오늘 초코랑 공원에서 놀았어요!",
+                StoryVisibility.FRIENDS
+        );
+
+        verify(storyRepository).flush();
+
+        assertThat(response.storyId()).isEqualTo(storyId);
+        assertThat(response.webtoonId()).isEqualTo(webtoonId);
+        assertThat(response.content())
+                .isEqualTo("오늘 초코랑 공원에서 놀았어요!");
+        assertThat(response.visibility()).isEqualTo("FRIENDS");
+        assertThat(response.imageUrl())
+                .isEqualTo("https://example.com/webtoon.png");
+        assertThat(response.updatedAt()).isNotNull();
+    }
+
+    @Test
+    void 스토리_내용만_수정할_수_있다() {
+        // given
+        Long storyId = 12L;
+
+        StoryUpdateRequest request = new StoryUpdateRequest(
+                "수정된 내용",
+                null
+        );
+
+        Story story = createMockStory(storyId);
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.of(story));
+
+        when(story.getContent()).thenReturn("수정된 내용");
+        when(story.getVisibility()).thenReturn(StoryVisibility.PUBLIC);
+
+        // when
+        StoryUpdateResponse response =
+                storyService.updateStory(userId, storyId, request);
+
+        // then
+        verify(story).update("수정된 내용", null);
+
+        assertThat(response.content()).isEqualTo("수정된 내용");
+        assertThat(response.visibility()).isEqualTo("PUBLIC");
+    }
+
+    @Test
+    void 스토리_공개범위만_수정할_수_있다() {
+        // given
+        Long storyId = 12L;
+
+        StoryUpdateRequest request = new StoryUpdateRequest(
+                null,
+                StoryVisibility.FRIENDS
+        );
+
+        Story story = createMockStory(storyId);
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.of(story));
+
+        when(story.getContent()).thenReturn("기존 내용");
+        when(story.getVisibility()).thenReturn(StoryVisibility.FRIENDS);
+
+        // when
+        StoryUpdateResponse response =
+                storyService.updateStory(userId, storyId, request);
+
+        // then
+        verify(story).update(null, StoryVisibility.FRIENDS);
+
+        assertThat(response.content()).isEqualTo("기존 내용");
+        assertThat(response.visibility()).isEqualTo("FRIENDS");
+    }
+
+    @Test
+    void 존재하지_않는_스토리는_수정할_수_없다() {
+        // given
+        Long storyId = 999L;
+
+        StoryUpdateRequest request = new StoryUpdateRequest(
+                "수정 내용",
+                StoryVisibility.PUBLIC
+        );
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.empty());
+
+        // when & then
+        assertThatThrownBy(() ->
+                storyService.updateStory(userId, storyId, request)
+        ).isInstanceOf(CustomException.class);
+
+        verify(storyRepository, never()).flush();
+        verifyNoInteractions(storageService);
+    }
+
+    @Test
+    void 다른_사용자의_스토리는_수정할_수_없다() {
+        // given
+        Long storyId = 12L;
+
+        StoryUpdateRequest request = new StoryUpdateRequest(
+                "수정 내용",
+                StoryVisibility.PUBLIC
+        );
+
+        Story story = mock(Story.class);
+        User otherUser = mock(User.class);
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.of(story));
+
+        when(story.getUser()).thenReturn(otherUser);
+        when(otherUser.getId()).thenReturn(2L);
+
+        // when & then
+        assertThatThrownBy(() ->
+                storyService.updateStory(userId, storyId, request)
+        ).isInstanceOf(CustomException.class);
+
+        verify(story, never()).update(any(), any());
+        verify(storyRepository, never()).flush();
+        verifyNoInteractions(storageService);
+    }
+
+    // 수정 테스트 공통 Mock 데이터
+    private Story createMockStory(Long storyId) {
+        Story story = mock(Story.class);
+
+        when(story.getUser()).thenReturn(user);
+        when(user.getId()).thenReturn(userId);
+
+        when(story.getWebtoon()).thenReturn(webtoon);
+        when(webtoon.getId()).thenReturn(webtoonId);
+        when(webtoon.getImageUrl()).thenReturn("test/webtoon.png");
+
+        when(story.getId()).thenReturn(storyId);
+        when(story.getUpdatedAt())
+                .thenReturn(LocalDateTime.of(2026, 10, 29, 22, 37));
+
+        return story;
+    }
+
+
+    @Test
+    void 스토리_삭제에_성공한다() {
+        // given
+        Long storyId = 12L;
+
+        Story story = mock(Story.class);
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.of(story));
+
+        when(story.getUser()).thenReturn(user);
+        when(user.getId()).thenReturn(userId);
+
+        // when
+        storyService.deleteStory(userId, storyId);
+
+        // then
+        verify(storyRepository).delete(story);
+    }
+
+    @Test
+    void 존재하지_않는_스토리는_삭제할_수_없다() {
+        // given
+        Long storyId = 999L;
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.empty());
+
+        // when & then
+        assertThatThrownBy(() ->
+                storyService.deleteStory(userId, storyId)
+        ).isInstanceOf(CustomException.class);
+
+        verify(storyRepository, never()).delete(any(Story.class));
+    }
+
+    @Test
+    void 다른_사용자의_스토리는_삭제할_수_없다() {
+        // given
+        Long storyId = 12L;
+
+        Story story = mock(Story.class);
+        User otherUser = mock(User.class);
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.of(story));
+
+        when(story.getUser()).thenReturn(otherUser);
+        when(otherUser.getId()).thenReturn(2L);
+
+        // when & then
+        assertThatThrownBy(() ->
+                storyService.deleteStory(userId, storyId)
+        ).isInstanceOf(CustomException.class);
+
+        verify(storyRepository, never()).delete(any(Story.class));
+    }
+
 }

@@ -2,6 +2,8 @@ package com.pettoon.backend.domain.story.service;
 
 import com.pettoon.backend.domain.story.dto.StoryCreateRequest;
 import com.pettoon.backend.domain.story.dto.StoryCreateResponse;
+import com.pettoon.backend.domain.story.dto.StoryUpdateRequest;
+import com.pettoon.backend.domain.story.dto.StoryUpdateResponse;
 import com.pettoon.backend.domain.story.entity.Story;
 import com.pettoon.backend.domain.story.repository.StoryRepository;
 import com.pettoon.backend.domain.user.entity.User;
@@ -67,6 +69,74 @@ public class StoryService {
                 savedStory.getVisibility().name(),
                 savedStory.getCreatedAt().toString()
         );
+    }
+
+
+    @Transactional
+    public StoryUpdateResponse updateStory(
+            Long userId,
+            Long storyId,
+            StoryUpdateRequest request
+    ) {
+        // 1. 스토리 조회
+        Story story = storyRepository.findById(storyId)
+                .orElseThrow(() -> new CustomException(
+                        CustomErrorCode.STORY_NOT_FOUND
+                ));
+
+        // 2. 작성자 권한 검증
+        if (!story.getUser().getId().equals(userId)) {
+            throw new CustomException(
+                    CustomErrorCode.STORY_UPDATE_ACCESS_DENIED
+            );
+        }
+
+        // 3. 스토리 수정
+        story.update(
+                request.content(),
+                request.visibility()
+        );
+
+        // 변경 사항을 DB에 반영하고 updatedAt 갱신
+        storyRepository.flush();
+
+        // 4. 웹툰 이미지 URL 변환
+        Webtoon webtoon = story.getWebtoon();
+
+        String imageUrl = storageService.presignGet(
+                webtoon.getImageUrl()
+        );
+
+        // 5. 응답 DTO 반환
+        return new StoryUpdateResponse(
+                story.getId(),
+                webtoon.getId(),
+                imageUrl,
+                story.getContent(),
+                story.getVisibility().name(),
+                story.getUpdatedAt().toString()
+        );
+    }
+
+
+    @Transactional
+    public void deleteStory(Long userId, Long storyId) {
+
+        // 1. 스토리 조회
+        Story story = storyRepository.findById(storyId)
+                .orElseThrow(() -> new CustomException(
+                        CustomErrorCode.STORY_NOT_FOUND
+                ));
+
+        // 2. 작성자 권한 검증
+        if (!story.getUser().getId().equals(userId)) {
+            throw new CustomException(
+                    CustomErrorCode.STORY_DELETE_ACCESS_DENIED
+            );
+        }
+
+        // 3. 스토리 삭제
+        storyRepository.delete(story);
     }
 
 
