@@ -37,10 +37,10 @@ public class Pet extends BaseEntity {
     @Column(name = "gender", nullable = false, length = 10)
     private PetGender gender;
 
-    @Column(name = "birth_date", nullable = false)
+    @Column(name = "birth_date")
     private LocalDate birthDate;
 
-    @Column(name = "profile_image_key", nullable = false, length = 500)
+    @Column(name = "profile_image_key", length = 500)
     private String profileImageKey;
 
     public static Pet create(

@@ -74,23 +74,37 @@ public class PetService {
         // 3. 품종 검증
         validateBreed(request.species(), request.breed());
 
-        // 4. 프로필 이미지 검증
-        validateProfileImage(profileImage);
+        // 4. 프로필 이미지가 있을 때만 검증
+        String imageKey = null;
+        byte[] imageBytes = null;
 
-        // 5. 이미지 Key 생성
-        String imageKey = createImageKey(profileImage);
+        if (profileImage != null) {
+            validateProfileImage(profileImage);
+            imageKey = createImageKey(profileImage);
 
-        // 6. 이미지 업로드 및 DB 저장
+            try {
+                imageBytes = profileImage.getBytes();
+            } catch (IOException e) {
+                throw new CustomException(
+                        CustomErrorCode.STORAGE_ERROR
+                );
+            }
+        }
+
+        // 5. 프로필 이미지가 있을 때만 업로드
         boolean uploaded = false;
 
         try {
-            storageService.put(
-                    imageKey,
-                    profileImage.getBytes(),
-                    profileImage.getContentType()
-            );
-            uploaded = true;
+            if (profileImage != null) {
+                storageService.put(
+                        imageKey,
+                        imageBytes,
+                        profileImage.getContentType()
+                );
+                uploaded = true;
+            }
 
+            // 6. 반려동물 엔티티 생성
             Pet pet = Pet.create(
                     user,
                     request.name(),
@@ -101,14 +115,10 @@ public class PetService {
                     imageKey
             );
 
+            // 7. DB 저장
             Pet savedPet = petRepository.saveAndFlush(pet);
 
             return new PetCreateResponse(savedPet.getId());
-
-        } catch (IOException e) {
-            throw new CustomException(
-                    CustomErrorCode.STORAGE_ERROR
-            );
 
         } catch (RuntimeException e) {
             if (uploaded) {
@@ -118,6 +128,7 @@ public class PetService {
                     e.addSuppressed(cleanupException);
                 }
             }
+
             throw e;
         }
     }
@@ -132,15 +143,18 @@ public class PetService {
                         CustomErrorCode.PET_NOT_FOUND
                 ));
 
-        // 2. 생년월일 기준 만 나이 계산
-        int age = Period.between(
+        // 2. 생년월일이 있을 때만 만 나이 계산
+        Integer age = pet.getBirthDate() != null
+                ? Period.between(
                 pet.getBirthDate(),
                 LocalDate.now()
-        ).getYears();
+        ).getYears()
+                : null;
 
-        // 3. 프로필 이미지 조회 URL 생성
-        String profileImageUrl =
-                storageService.presignGet(pet.getProfileImageKey());
+        // 3. 프로필 이미지가 있을 때만 조회 URL 생성
+        String profileImageUrl = pet.getProfileImageKey() != null
+                ? storageService.presignGet(pet.getProfileImageKey())
+                : null;
 
         // 4. 응답 DTO 반환
         return new PetDetailResponse(
@@ -148,7 +162,9 @@ public class PetService {
                 pet.getName(),
                 pet.getGender().name(),
                 age,
-                pet.getBirthDate().toString(),
+                pet.getBirthDate() != null
+                        ? pet.getBirthDate().toString()
+                        : null,
                 pet.getSpecies().name(),
                 pet.getBreed(),
                 profileImageUrl
@@ -193,7 +209,7 @@ public class PetService {
         // 3. 최종 정보 검증
         if (name.isBlank()
                 || name.length() > 50
-                || birthDate.isAfter(LocalDate.now())) {
+                || (birthDate != null && birthDate.isAfter(LocalDate.now()))) {
             throw new CustomException(
                     CustomErrorCode.INVALID_INPUT
             );
@@ -358,10 +374,21 @@ public class PetService {
     // 반려동물 종류별 품종 검증
     private void validateBreed(PetSpecies species, String breed) {
 
+        // 품종은 선택 항목이므로 null 허용
+        if (breed == null) {
+            return;
+        }
+
+        // 빈 문자열은 허용하지 않음
+        if (breed.isBlank()) {
+            throw new CustomException(
+                    CustomErrorCode.INVALID_PET_BREED
+            );
+        }
+
+        // OTHER인 경우 '기타'만 허용
         if (species == PetSpecies.OTHER) {
-            if (breed != null
-                    && !breed.isBlank()
-                    && !breed.equals("기타")) {
+            if (!breed.equals("기타")) {
                 throw new CustomException(
                         CustomErrorCode.INVALID_PET_BREED
                 );
@@ -369,12 +396,7 @@ public class PetService {
             return;
         }
 
-        if (breed == null || breed.isBlank()) {
-            throw new CustomException(
-                    CustomErrorCode.INVALID_PET_BREED
-            );
-        }
-
+        // 종류별 허용 품종 확인
         Set<String> allowedBreeds =
                 species == PetSpecies.DOG
                         ? DOG_BREEDS

@@ -29,11 +29,10 @@ public record PetCreateRequest(
         )
         PetGender gender,
 
-        @NotNull
         @Schema(
-                description = "반려동물 생년월일",
+                description = "반려동물 생년월일 (선택)",
                 example = "2023-05-15",
-                requiredMode = Schema.RequiredMode.REQUIRED
+                requiredMode = Schema.RequiredMode.NOT_REQUIRED
         )
         LocalDate birthDate,
 
@@ -47,7 +46,7 @@ public record PetCreateRequest(
 
         @Size(max = 100)
         @Schema(
-                description = "반려동물 품종 (DOG/CAT 선택 시 필수)",
+                description = "반려동물 품종 (선택)",
                 example = "말티즈",
                 requiredMode = Schema.RequiredMode.NOT_REQUIRED
         )
