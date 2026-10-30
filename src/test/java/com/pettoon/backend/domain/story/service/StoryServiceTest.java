@@ -1,6 +1,7 @@
 
 package com.pettoon.backend.domain.story.service;
 
+import com.pettoon.backend.domain.pet.entity.Pet;
 import com.pettoon.backend.domain.story.dto.*;
 import com.pettoon.backend.domain.story.entity.Story;
 import com.pettoon.backend.domain.story.entity.StoryLike;
@@ -10,6 +11,7 @@ import com.pettoon.backend.domain.story.repository.StoryRepository;
 import com.pettoon.backend.domain.user.entity.User;
 import com.pettoon.backend.domain.user.repository.UserRepository;
 import com.pettoon.backend.domain.webtoon.entity.Webtoon;
+import com.pettoon.backend.domain.webtoon.entity.WebtoonGeneration;
 import com.pettoon.backend.domain.webtoon.repository.WebtoonRepository;
 import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
@@ -748,6 +750,236 @@ class StoryServiceTest {
                         ((CustomException) e).getCustomErrorCode()
                 ).isEqualTo(CustomErrorCode.STORY_NOT_FOUND));
     }
+
+
+    // ==============================
+    // Issue #35 전체 스토리 목록 조회
+    // ==============================
+
+    @Test
+    void 전체_공개_스토리_첫_페이지를_조회한다() {
+        // given
+        Long userId = 1L;
+        Story story = createPublicListStory(14L);
+
+        when(storyRepository.findPublicStoriesFirst(
+                eq(StoryVisibility.PUBLIC),
+                any(PageRequest.class)
+        )).thenReturn(List.of(story));
+
+        when(storageService.presignGet("webtoon-key"))
+                .thenReturn("https://example.com/webtoon.png");
+
+        when(storyLikeRepository.countByStory_Id(14L))
+                .thenReturn(3L);
+
+        when(storyLikeRepository.existsByStory_IdAndUser_Id(14L, userId))
+                .thenReturn(true);
+
+        // when
+        StoryListResponse response =
+                storyService.getAllStories(userId, null, 20);
+
+        // then
+        assertThat(response.stories()).hasSize(1);
+        assertThat(response.hasNext()).isFalse();
+        assertThat(response.nextCursor()).isNull();
+
+        StoryListItemResponse item = response.stories().get(0);
+
+        assertThat(item.storyId()).isEqualTo(14L);
+        assertThat(item.petId()).isEqualTo(2L);
+        assertThat(item.petName()).isEqualTo("콩이");
+        assertThat(item.imageUrl())
+                .isEqualTo("https://example.com/webtoon.png");
+        assertThat(item.likeCount()).isEqualTo(3);
+        assertThat(item.commentCount()).isZero();
+        assertThat(item.isLiked()).isTrue();
+    }
+
+    @Test
+    void 다음_페이지가_있으면_nextCursor를_반환한다() {
+        // given
+        Story firstStory = createPublicListStory(14L);
+
+        // 두 번째 스토리는 hasNext 판단에만 사용
+        Story extraStory = mock(Story.class);
+
+        when(storyRepository.findPublicStoriesFirst(
+                eq(StoryVisibility.PUBLIC),
+                any(PageRequest.class)
+        )).thenReturn(List.of(firstStory, extraStory));
+
+        when(storageService.presignGet("webtoon-key"))
+                .thenReturn("https://example.com/webtoon.png");
+
+        // when
+        StoryListResponse response =
+                storyService.getAllStories(1L, null, 1);
+
+        // then
+        assertThat(response.stories()).hasSize(1);
+        assertThat(response.stories().get(0).storyId()).isEqualTo(14L);
+        assertThat(response.hasNext()).isTrue();
+        assertThat(response.nextCursor()).isEqualTo(14L);
+
+        verify(storyRepository).findPublicStoriesFirst(
+                eq(StoryVisibility.PUBLIC),
+                argThat(pageable -> pageable.getPageSize() == 2)
+        );
+    }
+
+    @Test
+    void 커서를_사용하여_다음_페이지를_조회한다() {
+        // given
+        Long userId = 1L;
+        Long cursor = 14L;
+        LocalDateTime cursorCreatedAt =
+                LocalDateTime.of(2026, 10, 30, 15, 0);
+
+        Story cursorStory = mock(Story.class);
+        Story nextStory = createPublicListStory(13L);
+
+        when(storyRepository.findById(cursor))
+                .thenReturn(java.util.Optional.of(cursorStory));
+
+        when(cursorStory.getVisibility())
+                .thenReturn(StoryVisibility.PUBLIC);
+
+        when(cursorStory.getCreatedAt())
+                .thenReturn(cursorCreatedAt);
+
+        when(storyRepository.findPublicStoriesNext(
+                eq(StoryVisibility.PUBLIC),
+                eq(cursorCreatedAt),
+                eq(cursor),
+                any(PageRequest.class)
+        )).thenReturn(List.of(nextStory));
+
+        when(storageService.presignGet("webtoon-key"))
+                .thenReturn("https://example.com/webtoon.png");
+
+        // when
+        StoryListResponse response =
+                storyService.getAllStories(userId, cursor, 1);
+
+        // then
+        assertThat(response.stories()).hasSize(1);
+        assertThat(response.stories().get(0).storyId()).isEqualTo(13L);
+        assertThat(response.hasNext()).isFalse();
+        assertThat(response.nextCursor()).isNull();
+
+        verify(storyRepository).findPublicStoriesNext(
+                eq(StoryVisibility.PUBLIC),
+                eq(cursorCreatedAt),
+                eq(cursor),
+                any(PageRequest.class)
+        );
+    }
+
+    @Test
+    void 전체_스토리_조회는_PUBLIC_스토리만_요청한다() {
+        // given
+        when(storyRepository.findPublicStoriesFirst(
+                eq(StoryVisibility.PUBLIC),
+                any(PageRequest.class)
+        )).thenReturn(List.of());
+
+        // when
+        StoryListResponse response =
+                storyService.getAllStories(1L, null, 20);
+
+        // then
+        assertThat(response.stories()).isEmpty();
+
+        verify(storyRepository).findPublicStoriesFirst(
+                eq(StoryVisibility.PUBLIC),
+                any(PageRequest.class)
+        );
+    }
+
+    @Test
+    void 조회_개수가_범위를_벗어나면_예외가_발생한다() {
+        assertThatThrownBy(() ->
+                storyService.getAllStories(1L, null, 0)
+        ).isInstanceOf(CustomException.class);
+
+        assertThatThrownBy(() ->
+                storyService.getAllStories(1L, null, 101)
+        ).isInstanceOf(CustomException.class);
+
+        verifyNoInteractions(storyRepository);
+    }
+
+    @Test
+    void 커서가_0_이하이면_예외가_발생한다() {
+        assertThatThrownBy(() ->
+                storyService.getAllStories(1L, 0L, 20)
+        ).isInstanceOf(CustomException.class);
+
+        assertThatThrownBy(() ->
+                storyService.getAllStories(1L, -1L, 20)
+        ).isInstanceOf(CustomException.class);
+
+        verifyNoInteractions(storyRepository);
+    }
+
+    @Test
+    void 존재하지_않거나_비공개인_스토리는_커서로_사용할_수_없다() {
+        // 존재하지 않는 스토리
+        when(storyRepository.findById(999L))
+                .thenReturn(java.util.Optional.empty());
+
+        assertThatThrownBy(() ->
+                storyService.getAllStories(1L, 999L, 20)
+        ).isInstanceOf(CustomException.class);
+
+        // FRIENDS 스토리
+        Story friendsStory = mock(Story.class);
+
+        when(friendsStory.getVisibility())
+                .thenReturn(StoryVisibility.FRIENDS);
+
+        when(storyRepository.findById(15L))
+                .thenReturn(java.util.Optional.of(friendsStory));
+
+        assertThatThrownBy(() ->
+                storyService.getAllStories(1L, 15L, 20)
+        ).isInstanceOf(CustomException.class);
+
+        verify(storyRepository, never()).findPublicStoriesNext(
+                any(), any(), any(), any()
+        );
+    }
+
+    // 전체 스토리 조회 테스트용 Mock 데이터
+    private Story createPublicListStory(Long storyId) {
+        Story story = mock(Story.class);
+        Webtoon webtoon = mock(Webtoon.class);
+        WebtoonGeneration generation = mock(WebtoonGeneration.class);
+        Pet pet = mock(Pet.class);
+
+        when(story.getId()).thenReturn(storyId);
+        when(story.getWebtoon()).thenReturn(webtoon);
+        when(story.getContent()).thenReturn("오늘 산책했어요!");
+        when(story.getCreatedAt()).thenReturn(
+                LocalDateTime.of(2026, 10, 30, 15, 0)
+        );
+
+        when(webtoon.getImageUrl()).thenReturn("webtoon-key");
+        when(webtoon.getGeneration()).thenReturn(generation);
+
+        when(generation.getPet()).thenReturn(pet);
+
+        when(pet.getId()).thenReturn(2L);
+        when(pet.getName()).thenReturn("콩이");
+
+        // 프로필 이미지가 없는 경우
+        // getProfileImageKey()는 Mockito 기본값 null 반환
+
+        return story;
+    }
+
 
     private Story createListMockStory(Long storyId, int day) {
         Story story = mock(Story.class);
