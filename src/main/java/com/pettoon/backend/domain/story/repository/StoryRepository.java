@@ -1,7 +1,73 @@
 package com.pettoon.backend.domain.story.repository;
 
 import com.pettoon.backend.domain.story.entity.Story;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.time.LocalDateTime;
+import java.util.List;
 
 public interface StoryRepository extends JpaRepository<Story, Long> {
+
+    // 최신순 - 첫 페이지
+    @Query("""
+            SELECT s
+            FROM Story s
+            WHERE s.user.id = :userId
+            ORDER BY s.createdAt DESC, s.id DESC
+            """)
+    List<Story> findMyStoriesLatestFirst(
+            @Param("userId") Long userId,
+            Pageable pageable
+    );
+
+    // 최신순 - 다음 페이지
+    @Query("""
+            SELECT s
+            FROM Story s
+            WHERE s.user.id = :userId
+              AND (
+                  s.createdAt < :cursorCreatedAt
+                  OR (s.createdAt = :cursorCreatedAt AND s.id < :cursorId)
+              )
+            ORDER BY s.createdAt DESC, s.id DESC
+            """)
+    List<Story> findMyStoriesLatest(
+            @Param("userId") Long userId,
+            @Param("cursorCreatedAt") LocalDateTime cursorCreatedAt,
+            @Param("cursorId") Long cursorId,
+            Pageable pageable
+    );
+
+    // 오래된순 - 첫 페이지
+    @Query("""
+            SELECT s
+            FROM Story s
+            WHERE s.user.id = :userId
+            ORDER BY s.createdAt ASC, s.id ASC
+            """)
+    List<Story> findMyStoriesOldestFirst(
+            @Param("userId") Long userId,
+            Pageable pageable
+    );
+
+    // 오래된순 - 다음 페이지
+    @Query("""
+            SELECT s
+            FROM Story s
+            WHERE s.user.id = :userId
+              AND (
+                  s.createdAt > :cursorCreatedAt
+                  OR (s.createdAt = :cursorCreatedAt AND s.id > :cursorId)
+              )
+            ORDER BY s.createdAt ASC, s.id ASC
+            """)
+    List<Story> findMyStoriesOldest(
+            @Param("userId") Long userId,
+            @Param("cursorCreatedAt") LocalDateTime cursorCreatedAt,
+            @Param("cursorId") Long cursorId,
+            Pageable pageable
+    );
 }

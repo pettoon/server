@@ -1,9 +1,6 @@
 package com.pettoon.backend.domain.story.service;
 
-import com.pettoon.backend.domain.story.dto.StoryCreateRequest;
-import com.pettoon.backend.domain.story.dto.StoryCreateResponse;
-import com.pettoon.backend.domain.story.dto.StoryUpdateRequest;
-import com.pettoon.backend.domain.story.dto.StoryUpdateResponse;
+import com.pettoon.backend.domain.story.dto.*;
 import com.pettoon.backend.domain.story.entity.Story;
 import com.pettoon.backend.domain.story.entity.StoryLike;
 import com.pettoon.backend.domain.story.repository.StoryLikeRepository;
@@ -16,8 +13,12 @@ import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
 import com.pettoon.backend.global.storage.StorageService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -189,4 +190,112 @@ public class StoryService {
         storyLikeRepository.delete(storyLike);
     }
 
+    @Transactional(readOnly = true)
+    public MyStoryListResponse getMyStories(
+            Long userId,
+            String sort,
+            Long cursor,
+            int size
+    ) {
+        // 1. 정렬 기준 검증
+        if (!"latest".equals(sort) && !"oldest".equals(sort)) {
+            throw new CustomException(CustomErrorCode.INVALID_INPUT);
+        }
+
+        // 2. 조회 개수 검증
+        if (size < 1 || size > 100) {
+            throw new CustomException(CustomErrorCode.INVALID_INPUT);
+        }
+
+        // 3. 커서 값 검증
+        if (cursor != null && cursor <= 0) {
+            throw new CustomException(CustomErrorCode.INVALID_INPUT);
+        }
+
+        // 4. 커서 스토리 조회
+        LocalDateTime cursorCreatedAt = null;
+
+        if (cursor != null) {
+            Story cursorStory = storyRepository.findById(cursor)
+                    .orElseThrow(() -> new CustomException(
+                            CustomErrorCode.STORY_NOT_FOUND
+                    ));
+
+            // 다른 사용자의 스토리는 커서로 사용할 수 없음
+            if (!cursorStory.getUser().getId().equals(userId)) {
+                throw new CustomException(
+                        CustomErrorCode.STORY_NOT_FOUND
+                );
+            }
+
+            cursorCreatedAt = cursorStory.getCreatedAt();
+        }
+
+        // 5. 다음 페이지 존재 여부 확인을 위해 size + 1개 조회
+        PageRequest pageable = PageRequest.of(0, size + 1);
+
+        List<Story> stories;
+
+        // 6. 정렬 기준 및 커서 유무에 따라 조회
+        if ("latest".equals(sort)) {
+            if (cursor == null) {
+                stories = storyRepository.findMyStoriesLatestFirst(
+                        userId,
+                        pageable
+                );
+            } else {
+                stories = storyRepository.findMyStoriesLatest(
+                        userId,
+                        cursorCreatedAt,
+                        cursor,
+                        pageable
+                );
+            }
+        } else {
+            if (cursor == null) {
+                stories = storyRepository.findMyStoriesOldestFirst(
+                        userId,
+                        pageable
+                );
+            } else {
+                stories = storyRepository.findMyStoriesOldest(
+                        userId,
+                        cursorCreatedAt,
+                        cursor,
+                        pageable
+                );
+            }
+        }
+
+        // 7. 다음 페이지 존재 여부
+        boolean hasNext = stories.size() > size;
+
+        // 8. 실제 반환할 스토리 추출
+        List<Story> pageStories = hasNext
+                ? stories.subList(0, size)
+                : stories;
+
+        // 9. 응답 DTO 변환
+        List<MyStoryItemResponse> storyItems = pageStories.stream()
+                .map(story -> new MyStoryItemResponse(
+                        story.getId(),
+                        storageService.presignGet(
+                                story.getWebtoon().getImageUrl()
+                        ),
+                        story.getCreatedAt().toString()
+                ))
+                .toList();
+
+        // 10. 다음 페이지 커서 계산
+        Long nextCursor = hasNext
+                ? pageStories.get(pageStories.size() - 1).getId()
+                : null;
+
+        // 11. 응답 반환
+        return new MyStoryListResponse(
+                storyItems,
+                hasNext,
+                nextCursor
+        );
+    }
 }

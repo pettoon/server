@@ -113,62 +113,6 @@ public class UserController {
     }
 
     @Operation(
-            summary = "내 스토리 목록 조회",
-            description = "로그인한 사용자가 작성한 스토리 목록을 조회합니다."
-    )
-    @ApiResponse(responseCode = "200", description = "내 스토리 목록 조회 성공")
-    @GetMapping("/me/stories")
-    public ResponseEntity<BaseResponse<UserStoryListResponse>> getMyStories() {
-        return notImplemented();
-    }
-
-    @Operation(
-            summary = "내 웹툰 목록 조회",
-            description = "로그인한 사용자의 웹툰 목록과 전체 및 월별 웹툰 수를 조회합니다."
-    )
-    @ApiResponse(responseCode = "200", description = "내 웹툰 목록 조회 성공")
-    @GetMapping("/me/webtoons")
-    public ResponseEntity<BaseResponse<UserWebtoonListResponse>> getMyWebtoons(
-
-            @Parameter(
-                    description = "다음 페이지 조회 커서 (첫 조회 시 생략)",
-                    example = "21"
-            )
-            @RequestParam(required = false) Long cursor,
-
-            @Parameter(
-                    description = "조회할 웹툰 수",
-                    example = "10"
-            )
-            @RequestParam(required = false) Integer size
-    ) {
-        return notImplemented();
-    }
-
-    @Operation(
-            summary = "내 원본 사진 목록 조회",
-            description = "로그인한 사용자가 업로드한 원본 사진 목록을 조회합니다."
-    )
-    @ApiResponse(responseCode = "200", description = "내 원본 사진 목록 조회 성공")
-    @GetMapping("/me/photos")
-    public ResponseEntity<BaseResponse<UserPhotoListResponse>> getMyPhotos(
-
-            @Parameter(
-                    description = "다음 페이지 조회 커서 (첫 조회 시 생략)",
-                    example = "21"
-            )
-            @RequestParam(required = false) Long cursor,
-
-            @Parameter(
-                    description = "조회할 사진 수",
-                    example = "10"
-            )
-            @RequestParam(required = false) Integer size
-    ) {
-        return notImplemented();
-    }
-
-    @Operation(
             summary = "팔로워 목록 조회",
             description = "로그인한 사용자를 팔로우하는 반려동물 목록을 조회합니다."
     )
