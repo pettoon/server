@@ -30,18 +30,28 @@ public class StoryController {
 
     @Operation(
             summary = "전체 스토리 목록 조회",
-            description = "전체 공개 스토리를 커서 기반으로 조회합니다."
+            description = "모든 사용자의 전체 공개(PUBLIC) 스토리를 최신순으로 조회합니다."
     )
     @ApiResponse(responseCode = "200", description = "전체 스토리 목록 조회 성공")
     @GetMapping
     public ResponseEntity<BaseResponse<StoryListResponse>> getStories(
+            @AuthenticationPrincipal Long userId,
+
             @Parameter(description = "다음 페이지 조회 커서", example = "12")
             @RequestParam(required = false) Long cursor,
 
-            @Parameter(description = "조회할 스토리 수", example = "10")
-            @RequestParam(required = false) Integer size
+            @Parameter(description = "조회할 스토리 수 (기본값 20, 최대 100)", example = "20")
+            @RequestParam(defaultValue = "20") int size
     ) {
-        return notImplemented();
+        StoryListResponse response = storyService.getAllStories(
+                userId,
+                cursor,
+                size
+        );
+
+        return ResponseEntity.ok(
+                BaseResponse.success(response)
+        );
     }
 
     @Operation(

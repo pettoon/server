@@ -1,6 +1,7 @@
 package com.pettoon.backend.domain.story.repository;
 
 import com.pettoon.backend.domain.story.entity.Story;
+import com.pettoon.backend.domain.story.entity.StoryVisibility;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -66,6 +67,42 @@ public interface StoryRepository extends JpaRepository<Story, Long> {
             """)
     List<Story> findMyStoriesOldest(
             @Param("userId") Long userId,
+            @Param("cursorCreatedAt") LocalDateTime cursorCreatedAt,
+            @Param("cursorId") Long cursorId,
+            Pageable pageable
+    );
+
+    // 전체 공개 스토리 - 첫 페이지
+    @Query("""
+        SELECT s
+        FROM Story s
+        JOIN FETCH s.webtoon w
+        JOIN FETCH w.generation g
+        JOIN FETCH g.pet
+        WHERE s.visibility = :visibility
+        ORDER BY s.createdAt DESC, s.id DESC
+        """)
+    List<Story> findPublicStoriesFirst(
+            @Param("visibility") StoryVisibility visibility,
+            Pageable pageable
+    );
+
+    // 전체 공개 스토리 - 다음 페이지
+    @Query("""
+        SELECT s
+        FROM Story s
+        JOIN FETCH s.webtoon w
+        JOIN FETCH w.generation g
+        JOIN FETCH g.pet
+        WHERE s.visibility = :visibility
+          AND (
+              s.createdAt < :cursorCreatedAt
+              OR (s.createdAt = :cursorCreatedAt AND s.id < :cursorId)
+          )
+        ORDER BY s.createdAt DESC, s.id DESC
+        """)
+    List<Story> findPublicStoriesNext(
+            @Param("visibility") StoryVisibility visibility,
             @Param("cursorCreatedAt") LocalDateTime cursorCreatedAt,
             @Param("cursorId") Long cursorId,
             Pageable pageable

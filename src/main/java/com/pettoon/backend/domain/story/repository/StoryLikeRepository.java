@@ -12,4 +12,7 @@ public interface StoryLikeRepository extends JpaRepository<StoryLike, Long> {
 
     // 특정 사용자가 누른 좋아요 조회 (좋아요 취소 시 사용)
     Optional<StoryLike> findByStory_IdAndUser_Id(Long storyId, Long userId);
+
+    // 특정 스토리의 좋아요 수 조회
+    long countByStory_Id(Long storyId);
 }

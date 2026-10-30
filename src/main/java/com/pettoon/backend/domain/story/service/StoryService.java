@@ -1,8 +1,10 @@
 package com.pettoon.backend.domain.story.service;
 
+import com.pettoon.backend.domain.pet.entity.Pet;
 import com.pettoon.backend.domain.story.dto.*;
 import com.pettoon.backend.domain.story.entity.Story;
 import com.pettoon.backend.domain.story.entity.StoryLike;
+import com.pettoon.backend.domain.story.entity.StoryVisibility;
 import com.pettoon.backend.domain.story.repository.StoryLikeRepository;
 import com.pettoon.backend.domain.story.repository.StoryRepository;
 import com.pettoon.backend.domain.user.entity.User;
@@ -293,6 +295,125 @@ public class StoryService {
 
         // 11. 응답 반환
         return new MyStoryListResponse(
+                storyItems,
+                hasNext,
+                nextCursor
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public StoryListResponse getAllStories(
+            Long userId,
+            Long cursor,
+            int size
+    ) {
+        // 1. 조회 개수 검증
+        if (size < 1 || size > 100) {
+            throw new CustomException(CustomErrorCode.INVALID_INPUT);
+        }
+
+        // 2. 커서 값 검증
+        if (cursor != null && cursor <= 0) {
+            throw new CustomException(CustomErrorCode.INVALID_INPUT);
+        }
+
+        // 3. 커서 스토리 조회
+        LocalDateTime cursorCreatedAt = null;
+
+        if (cursor != null) {
+            Story cursorStory = storyRepository.findById(cursor)
+                    .orElseThrow(() -> new CustomException(
+                            CustomErrorCode.STORY_NOT_FOUND
+                    ));
+
+            // 전체 공개 스토리만 커서로 사용할 수 있음
+            if (cursorStory.getVisibility() != StoryVisibility.PUBLIC) {
+                throw new CustomException(CustomErrorCode.STORY_NOT_FOUND);
+            }
+
+            cursorCreatedAt = cursorStory.getCreatedAt();
+        }
+
+        // 4. 다음 페이지 존재 여부 확인을 위해 size + 1개 조회
+        PageRequest pageable = PageRequest.of(0, size + 1);
+
+        List<Story> stories;
+
+        // 5. 커서 유무에 따라 전체 공개 스토리 조회
+        if (cursor == null) {
+            stories = storyRepository.findPublicStoriesFirst(
+                    StoryVisibility.PUBLIC,
+                    pageable
+            );
+        } else {
+            stories = storyRepository.findPublicStoriesNext(
+                    StoryVisibility.PUBLIC,
+                    cursorCreatedAt,
+                    cursor,
+                    pageable
+            );
+        }
+
+        // 6. 다음 페이지 존재 여부
+        boolean hasNext = stories.size() > size;
+
+        // 7. 실제 반환할 스토리 추출
+        List<Story> pageStories = hasNext
+                ? stories.subList(0, size)
+                : stories;
+
+        // 8. 응답 DTO 변환
+        List<StoryListItemResponse> storyItems = pageStories.stream()
+                .map(story -> {
+                    Webtoon webtoon = story.getWebtoon();
+                    Pet pet = webtoon.getGeneration().getPet();
+
+                    // 웹툰 이미지 URL
+                    String imageUrl = storageService.presignGet(
+                            webtoon.getImageUrl()
+                    );
+
+                    // 반려동물 프로필 이미지 URL
+                    String profileImageUrl = pet.getProfileImageKey() == null
+                            ? null
+                            : storageService.presignGet(
+                            pet.getProfileImageKey()
+                    );
+
+                    // 좋아요 수
+                    int likeCount = Math.toIntExact(
+                            storyLikeRepository.countByStory_Id(story.getId())
+                    );
+
+                    // 현재 사용자의 좋아요 여부
+                    boolean isLiked = storyLikeRepository
+                            .existsByStory_IdAndUser_Id(
+                                    story.getId(),
+                                    userId
+                            );
+
+                    return new StoryListItemResponse(
+                            story.getId(),
+                            pet.getId(),
+                            pet.getName(),
+                            profileImageUrl,
+                            imageUrl,
+                            story.getContent(),
+                            likeCount,
+                            0, // 댓글 기능은 다음 이슈에서 구현
+                            isLiked,
+                            story.getCreatedAt().toString()
+                    );
+                })
+                .toList();
+
+        // 9. 다음 페이지 커서 계산
+        Long nextCursor = hasNext
+                ? pageStories.get(pageStories.size() - 1).getId()
+                : null;
+
+        // 10. 응답 반환
+        return new StoryListResponse(
                 storyItems,
                 hasNext,
                 nextCursor
