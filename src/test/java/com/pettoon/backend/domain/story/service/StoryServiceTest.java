@@ -6,7 +6,9 @@ import com.pettoon.backend.domain.story.dto.StoryCreateResponse;
 import com.pettoon.backend.domain.story.dto.StoryUpdateRequest;
 import com.pettoon.backend.domain.story.dto.StoryUpdateResponse;
 import com.pettoon.backend.domain.story.entity.Story;
+import com.pettoon.backend.domain.story.entity.StoryLike;
 import com.pettoon.backend.domain.story.entity.StoryVisibility;
+import com.pettoon.backend.domain.story.repository.StoryLikeRepository;
 import com.pettoon.backend.domain.story.repository.StoryRepository;
 import com.pettoon.backend.domain.user.entity.User;
 import com.pettoon.backend.domain.user.repository.UserRepository;
@@ -45,6 +47,9 @@ class StoryServiceTest {
 
     @Mock
     private StorageService storageService;
+
+    @Mock
+    private StoryLikeRepository storyLikeRepository;
 
     @InjectMocks
     private StoryService storyService;
@@ -424,6 +429,130 @@ class StoryServiceTest {
         ).isInstanceOf(CustomException.class);
 
         verify(storyRepository, never()).delete(any(Story.class));
+    }
+
+    @Test
+    void 스토리_좋아요_등록에_성공한다() {
+        // given
+        Long storyId = 12L;
+        Story story = mock(Story.class);
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.of(story));
+
+        when(storyLikeRepository.existsByStory_IdAndUser_Id(storyId, userId))
+                .thenReturn(false);
+
+        when(userRepository.findById(userId))
+                .thenReturn(Optional.of(user));
+
+        // when
+        storyService.likeStory(userId, storyId);
+
+        // then
+        ArgumentCaptor<StoryLike> captor =
+                ArgumentCaptor.forClass(StoryLike.class);
+
+        verify(storyLikeRepository).save(captor.capture());
+
+        StoryLike savedLike = captor.getValue();
+
+        assertThat(savedLike.getStory()).isSameAs(story);
+        assertThat(savedLike.getUser()).isSameAs(user);
+    }
+
+    @Test
+    void 이미_좋아요를_누른_스토리는_중복_등록할_수_없다() {
+        // given
+        Long storyId = 12L;
+        Story story = mock(Story.class);
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.of(story));
+
+        when(storyLikeRepository.existsByStory_IdAndUser_Id(storyId, userId))
+                .thenReturn(true);
+
+        // when & then
+        assertThatThrownBy(() ->
+                storyService.likeStory(userId, storyId)
+        ).isInstanceOf(CustomException.class);
+
+        verify(storyLikeRepository, never()).save(any(StoryLike.class));
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void 존재하지_않는_스토리는_좋아요를_등록할_수_없다() {
+        // given
+        Long storyId = 999L;
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.empty());
+
+        // when & then
+        assertThatThrownBy(() ->
+                storyService.likeStory(userId, storyId)
+        ).isInstanceOf(CustomException.class);
+
+        verifyNoInteractions(storyLikeRepository);
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void 스토리_좋아요_취소에_성공한다() {
+        // given
+        Long storyId = 12L;
+        Story story = mock(Story.class);
+        StoryLike storyLike = mock(StoryLike.class);
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.of(story));
+
+        when(storyLikeRepository.findByStory_IdAndUser_Id(storyId, userId))
+                .thenReturn(Optional.of(storyLike));
+
+        // when
+        storyService.unlikeStory(userId, storyId);
+
+        // then
+        verify(storyLikeRepository).delete(storyLike);
+    }
+
+    @Test
+    void 좋아요_내역이_없으면_취소할_수_없다() {
+        // given
+        Long storyId = 12L;
+        Story story = mock(Story.class);
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.of(story));
+
+        when(storyLikeRepository.findByStory_IdAndUser_Id(storyId, userId))
+                .thenReturn(Optional.empty());
+
+        // when & then
+        assertThatThrownBy(() ->
+                storyService.unlikeStory(userId, storyId)
+        ).isInstanceOf(CustomException.class);
+
+        verify(storyLikeRepository, never()).delete(any(StoryLike.class));
+    }
+
+    @Test
+    void 존재하지_않는_스토리는_좋아요를_취소할_수_없다() {
+        // given
+        Long storyId = 999L;
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.empty());
+
+        // when & then
+        assertThatThrownBy(() ->
+                storyService.unlikeStory(userId, storyId)
+        ).isInstanceOf(CustomException.class);
+
+        verifyNoInteractions(storyLikeRepository);
     }
 
 }
