@@ -23,7 +23,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -405,7 +410,9 @@ public class StoryService {
                             imageUrl,
                             story.getContent(),
                             likeCount,
-                            0, // 댓글 기능은 다음 이슈에서 구현
+                            Math.toIntExact(
+                                    storyCommentRepository.countByStory_Id(story.getId())
+                            ),
                             isLiked,
                             story.getCreatedAt().toString()
                     );
@@ -531,6 +538,187 @@ public class StoryService {
                 true,
                 savedComment.getCreatedAt().toString(),
                 savedComment.getUpdatedAt().toString()
+        );
+    }
+
+
+    @Transactional(readOnly = true)
+    public StoryCommentListResponse getComments(
+            Long userId,
+            Long storyId,
+            Long cursor,
+            Integer size
+    ) {
+        // 1. 스토리 존재 여부 확인
+        if (!storyRepository.existsById(storyId)) {
+            throw new CustomException(CustomErrorCode.STORY_NOT_FOUND);
+        }
+
+        // 2. 페이지 크기 검증
+        int pageSize = size == null ? 20 : size;
+
+        if (pageSize < 1 || pageSize > 100) {
+            throw new CustomException(CustomErrorCode.INVALID_INPUT);
+        }
+
+        // 3. 일반 댓글 조회 (size + 1개)
+        List<StoryComment> rootComments;
+
+        if (cursor == null) {
+            rootComments = storyCommentRepository.findRootCommentsFirst(
+                    storyId,
+                    PageRequest.of(0, pageSize + 1)
+            );
+        } else {
+            if (cursor <= 0) {
+                throw new CustomException(CustomErrorCode.INVALID_INPUT);
+            }
+
+            StoryComment cursorComment = storyCommentRepository.findById(cursor)
+                    .orElseThrow(() -> new CustomException(
+                            CustomErrorCode.STORY_COMMENT_NOT_FOUND
+                    ));
+
+            // 커서가 해당 스토리의 일반 댓글인지 확인
+            if (!cursorComment.getStory().getId().equals(storyId)) {
+                throw new CustomException(
+                        CustomErrorCode.STORY_COMMENT_STORY_MISMATCH
+                );
+            }
+
+            if (cursorComment.getParentComment() != null) {
+                throw new CustomException(CustomErrorCode.INVALID_INPUT);
+            }
+
+            rootComments = storyCommentRepository.findRootCommentsNext(
+                    storyId,
+                    cursorComment.getCreatedAt(),
+                    cursorComment.getId(),
+                    PageRequest.of(0, pageSize + 1)
+            );
+        }
+
+        // 4. 다음 페이지 존재 여부
+        boolean hasNext = rootComments.size() > pageSize;
+
+        List<StoryComment> pageComments = rootComments.stream()
+                .limit(pageSize)
+                .toList();
+
+        if (pageComments.isEmpty()) {
+            return new StoryCommentListResponse(
+                    List.of(),
+                    false,
+                    null
+            );
+        }
+
+        // 5. 일반 댓글 ID 추출
+        List<Long> parentIds = pageComments.stream()
+                .map(StoryComment::getId)
+                .toList();
+
+        // 6. 대댓글 일괄 조회
+        List<StoryComment> replies =
+                storyCommentRepository.findRepliesByParentIds(parentIds);
+
+        // 7. 댓글 작성자 ID 수집
+        List<Long> userIds = new ArrayList<>();
+
+        for (StoryComment comment : pageComments) {
+            userIds.add(comment.getUser().getId());
+        }
+
+        for (StoryComment reply : replies) {
+            userIds.add(reply.getUser().getId());
+        }
+
+        // 8. 반려동물 일괄 조회
+        Map<Long, Pet> petMap = petRepository.findByUserIdIn(
+                userIds.stream().distinct().toList()
+        ).stream().collect(Collectors.toMap(
+                pet -> pet.getUser().getId(),
+                pet -> pet
+        ));
+
+        // 9. 대댓글을 부모 댓글 ID별로 그룹화
+        Map<Long, List<StoryComment>> replyMap = replies.stream()
+                .collect(Collectors.groupingBy(
+                        reply -> reply.getParentComment().getId()
+                ));
+
+        // 10. 일반 댓글 응답 생성
+        List<StoryCommentItemResponse> commentResponses = new ArrayList<>();
+
+        for (StoryComment comment : pageComments) {
+
+            Long authorId = comment.getUser().getId();
+            Pet pet = petMap.get(authorId);
+
+            String nickname = pet == null ? null : pet.getName();
+
+            String profileImageUrl = pet == null
+                    || pet.getProfileImageKey() == null
+                    ? null
+                    : storageService.presignGet(pet.getProfileImageKey());
+
+            List<StoryCommentReplyResponse> replyResponses = new ArrayList<>();
+
+            for (StoryComment reply : replyMap.getOrDefault(
+                    comment.getId(),
+                    Collections.emptyList()
+            )) {
+                Long replyAuthorId = reply.getUser().getId();
+                Pet replyPet = petMap.get(replyAuthorId);
+
+                String replyNickname = replyPet == null
+                        ? null
+                        : replyPet.getName();
+
+                String replyProfileImageUrl = replyPet == null
+                        || replyPet.getProfileImageKey() == null
+                        ? null
+                        : storageService.presignGet(
+                        replyPet.getProfileImageKey()
+                );
+
+                replyResponses.add(new StoryCommentReplyResponse(
+                        reply.getId(),
+                        comment.getId(),
+                        replyAuthorId,
+                        replyNickname,
+                        replyProfileImageUrl,
+                        reply.getContent(),
+                        replyAuthorId.equals(userId),
+                        reply.getCreatedAt().toString(),
+                        reply.getUpdatedAt().toString()
+                ));
+            }
+
+            commentResponses.add(new StoryCommentItemResponse(
+                    comment.getId(),
+                    authorId,
+                    nickname,
+                    profileImageUrl,
+                    comment.getContent(),
+                    null,
+                    replyResponses.size(),
+                    authorId.equals(userId),
+                    comment.getCreatedAt().toString(),
+                    comment.getUpdatedAt().toString(),
+                    replyResponses
+            ));
+        }
+
+        // 11. 다음 페이지 커서
+        Long nextCursor = hasNext
+                ? pageComments.get(pageComments.size() - 1).getId()
+                : null;
+
+        return new StoryCommentListResponse(
+                commentResponses,
+                hasNext,
+                nextCursor
         );
     }
 

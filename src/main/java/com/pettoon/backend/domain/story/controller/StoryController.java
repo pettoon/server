@@ -169,24 +169,37 @@ public class StoryController {
         );
     }
 
+
     @Operation(
             summary = "스토리 댓글 목록 조회",
-            description = "특정 스토리의 댓글과 대댓글을 커서 기반으로 조회합니다."
+            description = "특정 스토리의 일반 댓글과 대댓글을 조회합니다. " +
+                    "일반 댓글은 오래된 순으로 정렬하며, " +
+                    "각 일반 댓글의 대댓글은 replies 목록에 포함됩니다."
     )
-    @ApiResponse(responseCode = "200", description = "스토리 댓글 목록 조회 성공")
+    @ApiResponse(
+            responseCode = "200",
+            description = "스토리 댓글 목록 조회 성공"
+    )
     @GetMapping("/{storyId}/comments")
     public ResponseEntity<BaseResponse<StoryCommentListResponse>> getComments(
-            @Parameter(description = "스토리 ID", example = "25")
+            @AuthenticationPrincipal Long userId,
+
+            @Parameter(description = "스토리 ID", example = "14")
             @PathVariable Long storyId,
 
-            @Parameter(description = "다음 페이지 조회 커서", example = "13")
+            @Parameter(description = "마지막으로 조회한 일반 댓글 ID")
             @RequestParam(required = false) Long cursor,
 
-            @Parameter(description = "조회할 댓글 수", example = "10")
-            @RequestParam(required = false) Integer size
+            @Parameter(description = "조회할 일반 댓글 개수 (기본 20개, 최대 100개)")
+            @RequestParam(required = false, defaultValue = "20") Integer size
     ) {
-        return notImplemented();
+        return ResponseEntity.ok(
+                BaseResponse.success(
+                        storyService.getComments(userId, storyId, cursor, size)
+                )
+        );
     }
+
 
     @Operation(
             summary = "스토리 댓글 등록",
