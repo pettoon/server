@@ -32,4 +32,11 @@ public class StoryLike extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
+
+    public static StoryLike create(Story story, User user) {
+        StoryLike storyLike = new StoryLike();
+        storyLike.story = story;
+        storyLike.user = user;
+        return storyLike;
+    }
 }

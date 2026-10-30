@@ -62,7 +62,9 @@ public enum CustomErrorCode {
     // Story (6xxx)
     STORY_NOT_FOUND(NOT_FOUND, 6001, "스토리를 찾을 수 없습니다."),
     STORY_UPDATE_ACCESS_DENIED(FORBIDDEN, 6002, "스토리를 수정할 권한이 없습니다."),
-    STORY_DELETE_ACCESS_DENIED(FORBIDDEN, 6003, "스토리를 삭제할 권한이 없습니다.");
+    STORY_DELETE_ACCESS_DENIED(FORBIDDEN, 6003, "스토리를 삭제할 권한이 없습니다."),
+    STORY_LIKE_ALREADY_EXISTS(CONFLICT, 6004, "이미 좋아요를 누른 스토리입니다."),
+    STORY_LIKE_NOT_FOUND(NOT_FOUND, 6005, "좋아요 내역을 찾을 수 없습니다.");
 
     private final HttpStatus httpStatus;
     private final int code;

@@ -123,28 +123,40 @@ public class StoryController {
 
     @Operation(
             summary = "스토리 좋아요 등록",
-            description = "특정 스토리에 좋아요를 등록합니다."
+            description = "로그인한 사용자가 특정 스토리에 좋아요를 등록합니다."
     )
     @ApiResponse(responseCode = "200", description = "스토리 좋아요 등록 성공")
     @PostMapping("/{storyId}/likes")
     public ResponseEntity<BaseResponse<Void>> likeStory(
-            @Parameter(description = "스토리 ID", example = "25")
+            @AuthenticationPrincipal Long userId,
+
+            @Parameter(description = "스토리 ID", example = "12")
             @PathVariable Long storyId
     ) {
-        return notImplemented();
+        storyService.likeStory(userId, storyId);
+
+        return ResponseEntity.ok(
+                BaseResponse.success(null)
+        );
     }
 
     @Operation(
             summary = "스토리 좋아요 취소",
-            description = "특정 스토리에 등록한 좋아요를 취소합니다."
+            description = "로그인한 사용자가 특정 스토리에 등록한 좋아요를 취소합니다."
     )
     @ApiResponse(responseCode = "200", description = "스토리 좋아요 취소 성공")
     @DeleteMapping("/{storyId}/likes")
     public ResponseEntity<BaseResponse<Void>> unlikeStory(
-            @Parameter(description = "스토리 ID", example = "25")
+            @AuthenticationPrincipal Long userId,
+
+            @Parameter(description = "스토리 ID", example = "12")
             @PathVariable Long storyId
     ) {
-        return notImplemented();
+        storyService.unlikeStory(userId, storyId);
+
+        return ResponseEntity.ok(
+                BaseResponse.success(null)
+        );
     }
 
     @Operation(
