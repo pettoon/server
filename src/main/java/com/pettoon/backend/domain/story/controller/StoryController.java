@@ -190,17 +190,23 @@ public class StoryController {
 
     @Operation(
             summary = "스토리 댓글 등록",
-            description = "특정 스토리에 일반 댓글 또는 대댓글을 등록합니다."
+            description = "로그인한 사용자가 특정 스토리에 일반 댓글 또는 대댓글을 등록합니다."
     )
     @ApiResponse(responseCode = "200", description = "스토리 댓글 등록 성공")
     @PostMapping("/{storyId}/comments")
     public ResponseEntity<BaseResponse<StoryCommentCreateResponse>> createComment(
+            @AuthenticationPrincipal Long userId,
+
             @Parameter(description = "스토리 ID", example = "25")
             @PathVariable Long storyId,
 
-            @RequestBody StoryCommentCreateRequest request
+            @Valid @RequestBody StoryCommentCreateRequest request
     ) {
-        return notImplemented();
+        return ResponseEntity.ok(
+                BaseResponse.success(
+                        storyService.createComment(userId, storyId, request)
+                )
+        );
     }
 
     /*

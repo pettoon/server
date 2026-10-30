@@ -19,7 +19,7 @@ public record StoryCommentCreateResponse(
         @Schema(description = "댓글 작성자 ID", example = "3")
         Long userId,
 
-        @Schema(description = "댓글 작성자 닉네임", example = "초코맘")
+        @Schema(description = "댓글 작성자의 반려동물 이름", example = "초코")
         String nickname,
 
         @Schema(description = "작성자 프로필 이미지 URL",

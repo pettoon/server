@@ -1,10 +1,13 @@
 package com.pettoon.backend.domain.story.service;
 
 import com.pettoon.backend.domain.pet.entity.Pet;
+import com.pettoon.backend.domain.pet.repository.PetRepository;
 import com.pettoon.backend.domain.story.dto.*;
 import com.pettoon.backend.domain.story.entity.Story;
+import com.pettoon.backend.domain.story.entity.StoryComment;
 import com.pettoon.backend.domain.story.entity.StoryLike;
 import com.pettoon.backend.domain.story.entity.StoryVisibility;
+import com.pettoon.backend.domain.story.repository.StoryCommentRepository;
 import com.pettoon.backend.domain.story.repository.StoryLikeRepository;
 import com.pettoon.backend.domain.story.repository.StoryRepository;
 import com.pettoon.backend.domain.user.entity.User;
@@ -31,6 +34,8 @@ public class StoryService {
     private final UserRepository userRepository;
     private final StorageService storageService;
     private final StoryLikeRepository storyLikeRepository;
+    private final StoryCommentRepository storyCommentRepository;
+    private final PetRepository petRepository;
 
     @Transactional
     public StoryCreateResponse createStory(
@@ -419,4 +424,116 @@ public class StoryService {
                 nextCursor
         );
     }
+
+
+
+
+    @Transactional
+    public StoryCommentCreateResponse createComment(
+            Long userId,
+            Long storyId,
+            StoryCommentCreateRequest request
+    ) {
+        // 1. 스토리 조회
+        Story story = storyRepository.findById(storyId)
+                .orElseThrow(() -> new CustomException(
+                        CustomErrorCode.STORY_NOT_FOUND
+                ));
+
+        // 2. 로그인 사용자 조회
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new CustomException(
+                        CustomErrorCode.INVALID_ACCESS_TOKEN
+                ));
+
+        // 3. 댓글 작성자의 반려동물 조회
+        Pet pet = petRepository.findByUserId(userId)
+                .orElseThrow(() -> new CustomException(
+                        CustomErrorCode.PET_NOT_FOUND
+                ));
+
+        // 4. 댓글 내용 검증 및 공백 제거
+        if (request.content() == null || request.content().isBlank()) {
+            throw new CustomException(
+                    CustomErrorCode.STORY_COMMENT_CONTENT_INVALID
+            );
+        }
+
+        String content = request.content().trim();
+
+        if (content.length() > 1000) {
+            throw new CustomException(
+                    CustomErrorCode.STORY_COMMENT_CONTENT_INVALID
+            );
+        }
+
+        // 5. 부모 댓글 조회 및 검증
+        StoryComment parentComment = null;
+
+        if (request.parentCommentId() != null) {
+
+            // 잘못된 부모 댓글 ID
+            if (request.parentCommentId() <= 0) {
+                throw new CustomException(
+                        CustomErrorCode.STORY_COMMENT_NOT_FOUND
+                );
+            }
+
+            // 부모 댓글 존재 여부 확인
+            parentComment = storyCommentRepository
+                    .findById(request.parentCommentId())
+                    .orElseThrow(() -> new CustomException(
+                            CustomErrorCode.STORY_COMMENT_NOT_FOUND
+                    ));
+
+            // 부모 댓글이 현재 스토리에 속하는지 검증
+            if (!parentComment.getStory().getId().equals(storyId)) {
+                throw new CustomException(
+                        CustomErrorCode.STORY_COMMENT_STORY_MISMATCH
+                );
+            }
+
+            // 대댓글에 다시 답글을 다는 것은 허용하지 않음
+            if (parentComment.getParentComment() != null) {
+                throw new CustomException(
+                        CustomErrorCode.STORY_COMMENT_REPLY_NOT_ALLOWED
+                );
+            }
+        }
+
+        // 6. 댓글 생성
+        StoryComment comment = StoryComment.create(
+                story,
+                user,
+                parentComment,
+                content
+        );
+
+        // 7. 댓글 저장
+        StoryComment savedComment = storyCommentRepository.save(comment);
+
+        // 8. 반려동물 프로필 이미지 URL 변환
+        String profileImageUrl = pet.getProfileImageKey() == null
+                ? null
+                : storageService.presignGet(
+                pet.getProfileImageKey()
+        );
+
+        // 9. 응답 DTO 반환
+        return new StoryCommentCreateResponse(
+                savedComment.getId(),
+                story.getId(),
+                parentComment == null ? null : parentComment.getId(),
+                user.getId(),
+                pet.getName(),
+                profileImageUrl,
+                savedComment.getContent(),
+                true,
+                savedComment.getCreatedAt().toString(),
+                savedComment.getUpdatedAt().toString()
+        );
+    }
+
+
+
 }
