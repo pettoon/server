@@ -32,4 +32,20 @@ public class StoryComment extends BaseEntity {
 
     @Column(name = "content", nullable = false, columnDefinition = "TEXT")
     private String content;
+
+    public static StoryComment create(
+            Story story,
+            User user,
+            StoryComment parentComment,
+            String content
+    ) {
+        StoryComment comment = new StoryComment();
+
+        comment.story = story;
+        comment.user = user;
+        comment.parentComment = parentComment;
+        comment.content = content;
+
+        return comment;
+    }
 }

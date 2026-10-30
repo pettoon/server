@@ -64,7 +64,11 @@ public enum CustomErrorCode {
     STORY_UPDATE_ACCESS_DENIED(FORBIDDEN, 6002, "스토리를 수정할 권한이 없습니다."),
     STORY_DELETE_ACCESS_DENIED(FORBIDDEN, 6003, "스토리를 삭제할 권한이 없습니다."),
     STORY_LIKE_ALREADY_EXISTS(CONFLICT, 6004, "이미 좋아요를 누른 스토리입니다."),
-    STORY_LIKE_NOT_FOUND(NOT_FOUND, 6005, "좋아요 내역을 찾을 수 없습니다.");
+    STORY_LIKE_NOT_FOUND(NOT_FOUND, 6005, "좋아요 내역을 찾을 수 없습니다."),
+    STORY_COMMENT_NOT_FOUND(NOT_FOUND, 6006, "댓글을 찾을 수 없습니다."),
+    STORY_COMMENT_STORY_MISMATCH(BAD_REQUEST, 6007, "해당 스토리에 속한 댓글이 아닙니다."),
+    STORY_COMMENT_REPLY_NOT_ALLOWED(BAD_REQUEST, 6008, "대댓글에는 답글을 등록할 수 없습니다."),
+    STORY_COMMENT_CONTENT_INVALID(BAD_REQUEST, 6009, "댓글 내용이 올바르지 않습니다.");
 
     private final HttpStatus httpStatus;
     private final int code;
