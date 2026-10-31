@@ -2,6 +2,7 @@
 package com.pettoon.backend.domain.user.controller;
 
 import com.pettoon.backend.domain.user.dto.*;
+import com.pettoon.backend.domain.user.service.UserSearchService;
 import com.pettoon.backend.global.common.BaseResponse;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -10,15 +11,20 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 @Tag(name = "User", description = "사용자 마이페이지 및 프로필 API")
 @SecurityRequirement(name = "bearerAuth")
 @RestController
+@RequiredArgsConstructor
 @RequestMapping("/api/users")
 public class UserController {
+
+    private final UserSearchService userSearchService;
 
     @Operation(
             summary = "활동 통계 조회",
@@ -40,35 +46,49 @@ public class UserController {
         return notImplemented();
     }
 
+
     @Operation(
             summary = "사용자 닉네임 검색",
-            description = "닉네임으로 사용자를 검색하고 커서 기반으로 페이지네이션합니다."
+            description = "반려동물 이름을 기준으로 사용자를 검색합니다. " +
+                    "검색어가 없으면 본인을 제외한 전체 사용자 목록을 반환합니다."
     )
-    @ApiResponse(responseCode = "200", description = "사용자 검색 성공")
+    @ApiResponse(
+            responseCode = "200",
+            description = "사용자 검색 성공"
+    )
     @GetMapping("/search")
     public ResponseEntity<BaseResponse<UserSearchResponse>> searchUsers(
 
-            @Parameter(
-                    description = "검색할 사용자 닉네임",
-                    example = "초코",
-                    required = true
-            )
-            @RequestParam String nickname,
+            @AuthenticationPrincipal Long userId,
 
             @Parameter(
-                    description = "다음 페이지 조회 커서 (첫 조회 시 생략)",
-                    example = "12"
+                    description = "반려동물 이름 검색어 (미입력 시 전체 조회)",
+                    example = "초코"
+            )
+            @RequestParam(required = false) String nickname,
+
+            @Parameter(
+                    description = "마지막으로 조회한 사용자 ID"
             )
             @RequestParam(required = false) Long cursor,
 
             @Parameter(
-                    description = "조회할 사용자 수",
-                    example = "10"
+                    description = "조회 개수 (기본 20개, 최대 100개)"
             )
-            @RequestParam(required = false) Integer size
+            @RequestParam(required = false, defaultValue = "20") Integer size
     ) {
-        return notImplemented();
+        return ResponseEntity.ok(
+                BaseResponse.success(
+                        userSearchService.searchUsers(
+                                userId,
+                                nickname,
+                                cursor,
+                                size
+                        )
+                )
+        );
     }
+
 
     @Operation(
             summary = "프로필 조회",
