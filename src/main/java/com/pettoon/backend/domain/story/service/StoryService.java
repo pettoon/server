@@ -404,6 +404,7 @@ public class StoryService {
 
                     return new StoryListItemResponse(
                             story.getId(),
+                            story.getUser().getId(),
                             pet.getId(),
                             pet.getName(),
                             profileImageUrl,
@@ -432,7 +433,140 @@ public class StoryService {
         );
     }
 
+    @Transactional(readOnly = true)
+    public StoryListResponse getFriendStories(
+            Long userId,
+            Long cursor,
+            int size
+    ) {
+        // 1. 조회 개수 및 커서 검증
+        if (size < 1 || size > 100) {
+            throw new CustomException(CustomErrorCode.INVALID_INPUT);
+        }
 
+        if (cursor != null && cursor <= 0) {
+            throw new CustomException(CustomErrorCode.INVALID_INPUT);
+        }
+
+        // 2. 커서 스토리 조회 및 접근 권한 검증
+        LocalDateTime cursorCreatedAt = null;
+
+        if (cursor != null) {
+            Story cursorStory = storyRepository.findById(cursor)
+                    .orElseThrow(() -> new CustomException(
+                            CustomErrorCode.STORY_NOT_FOUND
+                    ));
+
+            // 현재 사용자가 접근할 수 있는 친구 공개 스토리인지 확인
+            if (!storyRepository.existsAccessibleFriendStory(
+                    userId,
+                    cursor,
+                    StoryVisibility.FRIENDS
+            )) {
+                throw new CustomException(
+                        CustomErrorCode.STORY_NOT_FOUND
+                );
+            }
+
+            cursorCreatedAt = cursorStory.getCreatedAt();
+        }
+
+        // 3. 다음 페이지 존재 여부 확인을 위해 size + 1개 조회
+        PageRequest pageable = PageRequest.of(0, size + 1);
+
+        List<Story> stories;
+
+        if (cursor == null) {
+            stories = storyRepository.findFriendStoriesFirst(
+                    userId,
+                    StoryVisibility.FRIENDS,
+                    pageable
+            );
+        } else {
+            stories = storyRepository.findFriendStoriesNext(
+                    userId,
+                    StoryVisibility.FRIENDS,
+                    cursorCreatedAt,
+                    cursor,
+                    pageable
+            );
+        }
+
+        // 4. 다음 페이지 존재 여부
+        boolean hasNext = stories.size() > size;
+
+        // 5. 실제 반환할 스토리 추출
+        List<Story> pageStories = hasNext
+                ? stories.subList(0, size)
+                : stories;
+
+        // 6. 응답 DTO 변환
+        List<StoryListItemResponse> storyItems = pageStories.stream()
+                .map(story -> {
+                    Webtoon webtoon = story.getWebtoon();
+                    Pet pet = webtoon.getGeneration().getPet();
+
+                    // 웹툰 이미지 URL
+                    String imageUrl = storageService.presignGet(
+                            webtoon.getImageUrl()
+                    );
+
+                    // 반려동물 프로필 이미지 URL
+                    String profileImageUrl = pet.getProfileImageKey() == null
+                            ? null
+                            : storageService.presignGet(
+                            pet.getProfileImageKey()
+                    );
+
+                    // 좋아요 수
+                    int likeCount = Math.toIntExact(
+                            storyLikeRepository.countByStory_Id(
+                                    story.getId()
+                            )
+                    );
+
+                    // 댓글 수
+                    int commentCount = Math.toIntExact(
+                            storyCommentRepository.countByStory_Id(
+                                    story.getId()
+                            )
+                    );
+
+                    // 현재 사용자의 좋아요 여부
+                    boolean isLiked = storyLikeRepository
+                            .existsByStory_IdAndUser_Id(
+                                    story.getId(),
+                                    userId
+                            );
+
+                    return new StoryListItemResponse(
+                            story.getId(),
+                            story.getUser().getId(),
+                            pet.getId(),
+                            pet.getName(),
+                            profileImageUrl,
+                            imageUrl,
+                            story.getContent(),
+                            likeCount,
+                            commentCount,
+                            isLiked,
+                            story.getCreatedAt().toString()
+                    );
+                })
+                .toList();
+
+        // 7. 다음 페이지 커서 계산
+        Long nextCursor = hasNext
+                ? pageStories.get(pageStories.size() - 1).getId()
+                : null;
+
+        // 8. 응답 반환
+        return new StoryListResponse(
+                storyItems,
+                hasNext,
+                nextCursor
+        );
+    }
 
 
     @Transactional
