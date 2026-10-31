@@ -33,4 +33,12 @@ public class Follow extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "following_id", nullable = false)
     private User following;
+
+    public static Follow create(User follower, User following) {
+        Follow follow = new Follow();
+        follow.follower = follower;
+        follow.following = following;
+        return follow;
+    }
+
 }

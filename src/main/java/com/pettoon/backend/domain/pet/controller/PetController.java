@@ -1,5 +1,6 @@
 package com.pettoon.backend.domain.pet.controller;
 
+import com.pettoon.backend.domain.follow.service.FollowService;
 import com.pettoon.backend.domain.pet.dto.PetCreateRequest;
 import com.pettoon.backend.domain.pet.dto.PetCreateResponse;
 import com.pettoon.backend.domain.pet.dto.PetDetailResponse;
@@ -33,6 +34,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class PetController {
 
     private final PetService petService;
+    private final FollowService followService;
 
     @Operation(
             summary = "반려동물 등록",
@@ -122,6 +124,7 @@ public class PetController {
         return ResponseEntity.ok(BaseResponse.success(null));
     }
 
+
     @Operation(
             summary = "팔로우",
             description = "지정한 반려동물의 사용자를 팔로우합니다."
@@ -129,6 +132,7 @@ public class PetController {
     @ApiResponse(responseCode = "200", description = "팔로우 성공")
     @PostMapping("/{petId}/follow")
     public ResponseEntity<BaseResponse<Void>> followPet(
+            @AuthenticationPrincipal Long userId,
 
             @Parameter(
                     description = "팔로우할 반려동물 ID",
@@ -137,7 +141,9 @@ public class PetController {
             )
             @PathVariable Long petId
     ) {
-        return notImplemented();
+        followService.follow(userId, petId);
+
+        return ResponseEntity.ok(BaseResponse.success(null));
     }
 
     @Operation(
@@ -147,6 +153,7 @@ public class PetController {
     @ApiResponse(responseCode = "200", description = "언팔로우 성공")
     @DeleteMapping("/{petId}/follow")
     public ResponseEntity<BaseResponse<Void>> unfollowPet(
+            @AuthenticationPrincipal Long userId,
 
             @Parameter(
                     description = "언팔로우할 반려동물 ID",
@@ -155,8 +162,11 @@ public class PetController {
             )
             @PathVariable Long petId
     ) {
-        return notImplemented();
+        followService.unfollow(userId, petId);
+
+        return ResponseEntity.ok(BaseResponse.success(null));
     }
+
 
     private <T> ResponseEntity<BaseResponse<T>> notImplemented() {
         return ResponseEntity
