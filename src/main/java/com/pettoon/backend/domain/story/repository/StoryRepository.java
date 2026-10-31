@@ -107,4 +107,94 @@ public interface StoryRepository extends JpaRepository<Story, Long> {
             @Param("cursorId") Long cursorId,
             Pageable pageable
     );
+
+    // 친구 공개 스토리 - 첫 페이지
+    @Query("""
+    SELECT s
+    FROM Story s
+    JOIN FETCH s.webtoon w
+    JOIN FETCH w.generation g
+    JOIN FETCH g.pet
+    WHERE s.visibility = :visibility
+      AND s.user.id <> :userId
+      AND EXISTS (
+          SELECT f.id
+          FROM Follow f
+          WHERE f.follower.id = :userId
+            AND f.following.id = s.user.id
+      )
+      AND EXISTS (
+          SELECT f.id
+          FROM Follow f
+          WHERE f.follower.id = s.user.id
+            AND f.following.id = :userId
+      )
+    ORDER BY s.createdAt DESC, s.id DESC
+    """)
+    List<Story> findFriendStoriesFirst(
+            @Param("userId") Long userId,
+            @Param("visibility") StoryVisibility visibility,
+            Pageable pageable
+    );
+
+    // 친구 공개 스토리 - 다음 페이지
+    @Query("""
+    SELECT s
+    FROM Story s
+    JOIN FETCH s.webtoon w
+    JOIN FETCH w.generation g
+    JOIN FETCH g.pet
+    WHERE s.visibility = :visibility
+      AND s.user.id <> :userId
+      AND EXISTS (
+          SELECT f.id
+          FROM Follow f
+          WHERE f.follower.id = :userId
+            AND f.following.id = s.user.id
+      )
+      AND EXISTS (
+          SELECT f.id
+          FROM Follow f
+          WHERE f.follower.id = s.user.id
+            AND f.following.id = :userId
+      )
+      AND (
+          s.createdAt < :cursorCreatedAt
+          OR (s.createdAt = :cursorCreatedAt AND s.id < :cursorId)
+      )
+    ORDER BY s.createdAt DESC, s.id DESC
+    """)
+    List<Story> findFriendStoriesNext(
+            @Param("userId") Long userId,
+            @Param("visibility") StoryVisibility visibility,
+            @Param("cursorCreatedAt") LocalDateTime cursorCreatedAt,
+            @Param("cursorId") Long cursorId,
+            Pageable pageable
+    );
+
+    // 친구 스토리 커서 접근 권한 확인
+    @Query("""
+        SELECT CASE WHEN COUNT(s) > 0 THEN true ELSE false END
+        FROM Story s
+        WHERE s.id = :storyId
+          AND s.visibility = :visibility
+          AND s.user.id <> :userId
+          AND EXISTS (
+              SELECT f.id
+              FROM Follow f
+              WHERE f.follower.id = :userId
+                AND f.following.id = s.user.id
+          )
+          AND EXISTS (
+              SELECT f.id
+              FROM Follow f
+              WHERE f.follower.id = s.user.id
+                AND f.following.id = :userId
+          )
+        """)
+    boolean existsAccessibleFriendStory(
+            @Param("userId") Long userId,
+            @Param("storyId") Long storyId,
+            @Param("visibility") StoryVisibility visibility
+    );
 }

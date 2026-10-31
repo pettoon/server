@@ -1,4 +1,3 @@
-
 package com.pettoon.backend.domain.story.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -8,6 +7,9 @@ public record StoryListItemResponse(
 
         @Schema(description = "스토리 ID", example = "12")
         Long storyId,
+
+        @Schema(description = "스토리 작성자 ID", example = "1")
+        Long userId,
 
         @Schema(description = "반려동물 ID", example = "3")
         Long petId,
