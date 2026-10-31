@@ -3,6 +3,7 @@ package com.pettoon.backend.domain.follow.repository;
 
 import com.pettoon.backend.domain.follow.entity.Follow;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -35,5 +36,40 @@ public interface FollowRepository extends JpaRepository<Follow, Long> {
             Long followerId,
             Long followingId
     );
+
+    // 나를 팔로우하는 사용자 목록 조회
+    @Query("""
+            SELECT f
+            FROM Follow f
+            WHERE f.following.id = :userId
+              AND (:cursor IS NULL OR f.id > :cursor)
+            ORDER BY f.id ASC
+            """)
+    List<Follow> findFollowers(
+            @Param("userId") Long userId,
+            @Param("cursor") Long cursor,
+            Pageable pageable
+    );
+
+    // 내가 팔로우하는 사용자 목록 조회
+    @Query("""
+            SELECT f
+            FROM Follow f
+            WHERE f.follower.id = :userId
+              AND (:cursor IS NULL OR f.id > :cursor)
+            ORDER BY f.id ASC
+            """)
+    List<Follow> findFollowing(
+            @Param("userId") Long userId,
+            @Param("cursor") Long cursor,
+            Pageable pageable
+    );
+
+    // 전체 팔로워 수
+    long countByFollowing_Id(Long userId);
+
+    // 전체 팔로잉 수
+    long countByFollower_Id(Long userId);
+
 
 }

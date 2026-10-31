@@ -1,6 +1,9 @@
 
 package com.pettoon.backend.domain.user.controller;
 
+import com.pettoon.backend.domain.follow.dto.FollowerListResponse;
+import com.pettoon.backend.domain.follow.dto.FollowingListResponse;
+import com.pettoon.backend.domain.follow.service.FollowService;
 import com.pettoon.backend.domain.user.dto.*;
 import com.pettoon.backend.domain.user.service.UserSearchService;
 import com.pettoon.backend.global.common.BaseResponse;
@@ -25,6 +28,7 @@ import org.springframework.web.bind.annotation.*;
 public class UserController {
 
     private final UserSearchService userSearchService;
+    private final FollowService followService;
 
     @Operation(
             summary = "활동 통계 조회",
@@ -132,25 +136,75 @@ public class UserController {
         return notImplemented();
     }
 
+
     @Operation(
             summary = "팔로워 목록 조회",
-            description = "로그인한 사용자를 팔로우하는 반려동물 목록을 조회합니다."
+            description = "로그인한 사용자를 팔로우하는 사용자들의 반려동물 정보를 조회합니다. "
+                    + "Follow ID를 기준으로 커서 기반 페이지네이션을 적용합니다."
     )
-    @ApiResponse(responseCode = "200", description = "팔로워 목록 조회 성공")
+    @ApiResponse(
+            responseCode = "200",
+            description = "팔로워 목록 조회 성공"
+    )
     @GetMapping("/me/followers")
-    public ResponseEntity<BaseResponse<UserFollowerListResponse>> getMyFollowers() {
-        return notImplemented();
+    public ResponseEntity<BaseResponse<FollowerListResponse>> getMyFollowers(
+
+            @AuthenticationPrincipal Long userId,
+
+            @Parameter(
+                    description = "마지막으로 조회한 Follow ID (최초 조회 시 생략)",
+                    example = "35"
+            )
+            @RequestParam(required = false) Long cursor,
+
+            @Parameter(
+                    description = "조회 개수 (기본 20개, 최대 100개)",
+                    example = "20"
+            )
+            @RequestParam(required = false, defaultValue = "20") Integer size
+    ) {
+        return ResponseEntity.ok(
+                BaseResponse.success(
+                        followService.getFollowers(userId, cursor, size)
+                )
+        );
     }
+
+
 
     @Operation(
             summary = "팔로잉 목록 조회",
-            description = "로그인한 사용자가 팔로우하는 반려동물 목록을 조회합니다."
+            description = "로그인한 사용자가 팔로우하는 사용자들의 반려동물 정보를 조회합니다. "
+                    + "Follow ID를 기준으로 커서 기반 페이지네이션을 적용합니다."
     )
-    @ApiResponse(responseCode = "200", description = "팔로잉 목록 조회 성공")
+    @ApiResponse(
+            responseCode = "200",
+            description = "팔로잉 목록 조회 성공"
+    )
     @GetMapping("/me/following")
-    public ResponseEntity<BaseResponse<UserFollowingListResponse>> getMyFollowing() {
-        return notImplemented();
+    public ResponseEntity<BaseResponse<FollowingListResponse>> getMyFollowing(
+
+            @AuthenticationPrincipal Long userId,
+
+            @Parameter(
+                    description = "마지막으로 조회한 Follow ID (최초 조회 시 생략)",
+                    example = "42"
+            )
+            @RequestParam(required = false) Long cursor,
+
+            @Parameter(
+                    description = "조회 개수 (기본 20개, 최대 100개)",
+                    example = "20"
+            )
+            @RequestParam(required = false, defaultValue = "20") Integer size
+    ) {
+        return ResponseEntity.ok(
+                BaseResponse.success(
+                        followService.getFollowing(userId, cursor, size)
+                )
+        );
     }
+
 
     // ==================== 미구현 API 공통 처리 ====================
 
