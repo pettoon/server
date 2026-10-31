@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface FollowRepository extends JpaRepository<Follow, Long> {
 
@@ -21,4 +22,18 @@ public interface FollowRepository extends JpaRepository<Follow, Long> {
             @Param("userId") Long userId,
             @Param("targetUserIds") List<Long> targetUserIds
     );
+
+
+    // 이미 팔로우하고 있는지 확인
+    boolean existsByFollower_IdAndFollowing_Id(
+            Long followerId,
+            Long followingId
+    );
+
+    // 언팔로우할 팔로우 관계 조회
+    Optional<Follow> findByFollower_IdAndFollowing_Id(
+            Long followerId,
+            Long followingId
+    );
+
 }
