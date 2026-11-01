@@ -15,6 +15,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -32,7 +33,7 @@ public class UserController {
     private final FollowService followService;
     private final UserProfileService userProfileService;
 
-    @Operation(
+    /*@Operation(
             summary = "활동 통계 조회",
             description = "로그인한 사용자의 웹툰 수, 스토리 수, 친구 수를 조회합니다."
     )
@@ -50,7 +51,7 @@ public class UserController {
     @DeleteMapping("/me")
     public ResponseEntity<BaseResponse<Void>> withdraw() {
         return notImplemented();
-    }
+    }*/
 
 
     @Operation(
@@ -139,17 +140,27 @@ public class UserController {
         );
     }
 
+
     @Operation(
             summary = "프로필 소개 수정",
-            description = "로그인한 사용자의 프로필 소개글을 수정합니다."
+            description = "로그인한 사용자의 프로필 소개를 수정합니다. 최대 100자까지 입력할 수 있으며, 빈 문자열은 소개 삭제로 처리합니다."
     )
-    @ApiResponse(responseCode = "200", description = "프로필 소개 수정 성공")
+    @ApiResponse(
+            responseCode = "200",
+            description = "프로필 소개 수정 성공"
+    )
     @PatchMapping("/me/introduction")
-    public ResponseEntity<BaseResponse<UserIntroductionResponse>> updateIntroduction(
-            @RequestBody UserIntroductionRequest request
+    public ResponseEntity<BaseResponse<IntroductionUpdateResponse>> updateIntroduction(
+            @AuthenticationPrincipal Long loginUserId,
+            @Valid @RequestBody IntroductionUpdateRequest request
     ) {
-        return notImplemented();
+        return ResponseEntity.ok(
+                BaseResponse.success(
+                        userProfileService.updateIntroduction(loginUserId, request)
+                )
+        );
     }
+
 
 
     @Operation(

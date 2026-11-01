@@ -83,4 +83,8 @@ public class User extends BaseEntity {
 
         return user;
     }
+
+    public void updateIntroduction(String introduction) {
+        this.introduction = introduction;
+    }
 }

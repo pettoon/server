@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/comments")
 public class StoryCommentLikeController {
 
-    @Operation(
+   /* @Operation(
             summary = "스토리 댓글 좋아요 등록",
             description = "특정 댓글에 좋아요를 등록합니다."
     )
@@ -44,7 +44,7 @@ public class StoryCommentLikeController {
             @PathVariable Long commentId
     ) {
         return notImplemented();
-    }
+    }*/
 
     // ==================== 미구현 API 공통 처리 ====================
 
