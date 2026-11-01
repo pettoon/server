@@ -197,4 +197,55 @@ public interface StoryRepository extends JpaRepository<Story, Long> {
             @Param("storyId") Long storyId,
             @Param("visibility") StoryVisibility visibility
     );
+
+    // 프로필 스토리 - 첫 페이지
+    @Query("""
+    SELECT s
+    FROM Story s
+    JOIN FETCH s.webtoon w
+    WHERE s.user.id = :targetUserId
+      AND (:canViewFriends = true OR s.visibility = :publicVisibility)
+    ORDER BY s.createdAt DESC, s.id DESC
+    """)
+    List<Story> findProfileStoriesFirst(
+            @Param("targetUserId") Long targetUserId,
+            @Param("canViewFriends") boolean canViewFriends,
+            @Param("publicVisibility") StoryVisibility publicVisibility,
+            Pageable pageable
+    );
+
+    // 프로필 스토리 - 다음 페이지
+    @Query("""
+    SELECT s
+    FROM Story s
+    JOIN FETCH s.webtoon w
+    WHERE s.user.id = :targetUserId
+      AND (:canViewFriends = true OR s.visibility = :publicVisibility)
+      AND (
+          s.createdAt < :cursorCreatedAt
+          OR (s.createdAt = :cursorCreatedAt AND s.id < :cursorId)
+      )
+    ORDER BY s.createdAt DESC, s.id DESC
+    """)
+    List<Story> findProfileStoriesNext(
+            @Param("targetUserId") Long targetUserId,
+            @Param("canViewFriends") boolean canViewFriends,
+            @Param("publicVisibility") StoryVisibility publicVisibility,
+            @Param("cursorCreatedAt") LocalDateTime cursorCreatedAt,
+            @Param("cursorId") Long cursorId,
+            Pageable pageable
+    );
+
+    // 프로필에서 조회 가능한 스토리 수
+    @Query("""
+    SELECT COUNT(s)
+    FROM Story s
+    WHERE s.user.id = :targetUserId
+      AND (:canViewFriends = true OR s.visibility = :publicVisibility)
+    """)
+    long countVisibleProfileStories(
+            @Param("targetUserId") Long targetUserId,
+            @Param("canViewFriends") boolean canViewFriends,
+            @Param("publicVisibility") StoryVisibility publicVisibility
+    );
 }
