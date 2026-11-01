@@ -5,6 +5,7 @@ import com.pettoon.backend.domain.follow.dto.FollowerListResponse;
 import com.pettoon.backend.domain.follow.dto.FollowingListResponse;
 import com.pettoon.backend.domain.follow.service.FollowService;
 import com.pettoon.backend.domain.user.dto.*;
+import com.pettoon.backend.domain.user.service.UserProfileService;
 import com.pettoon.backend.domain.user.service.UserSearchService;
 import com.pettoon.backend.global.common.BaseResponse;
 
@@ -29,6 +30,7 @@ public class UserController {
 
     private final UserSearchService userSearchService;
     private final FollowService followService;
+    private final UserProfileService userProfileService;
 
     @Operation(
             summary = "활동 통계 조회",
@@ -96,11 +98,15 @@ public class UserController {
 
     @Operation(
             summary = "프로필 조회",
-            description = "특정 사용자의 프로필을 조회합니다."
+            description = "특정 사용자의 프로필 정보와 스토리 목록을 조회합니다. " +
+                    "본인 또는 맞팔로우 친구는 PUBLIC/FRIENDS 스토리를, " +
+                    "그 외 사용자는 PUBLIC 스토리만 조회할 수 있습니다."
     )
     @ApiResponse(responseCode = "200", description = "프로필 조회 성공")
     @GetMapping("/{userId}/profile")
     public ResponseEntity<BaseResponse<UserProfileResponse>> getUserProfile(
+
+            @AuthenticationPrincipal Long loginUserId,
 
             @Parameter(
                     description = "조회할 사용자 ID",
@@ -110,18 +116,27 @@ public class UserController {
             @PathVariable Long userId,
 
             @Parameter(
-                    description = "스토리 목록 페이지네이션 커서",
+                    description = "스토리 목록 페이지네이션 커서 (최초 조회 시 생략)",
                     example = "21"
             )
             @RequestParam(required = false) Long cursor,
 
             @Parameter(
-                    description = "조회할 스토리 수",
+                    description = "조회할 스토리 수 (기본 20개, 최대 100개)",
                     example = "10"
             )
             @RequestParam(required = false) Integer size
     ) {
-        return notImplemented();
+        return ResponseEntity.ok(
+                BaseResponse.success(
+                        userProfileService.getUserProfile(
+                                loginUserId,
+                                userId,
+                                cursor,
+                                size
+                        )
+                )
+        );
     }
 
     @Operation(
