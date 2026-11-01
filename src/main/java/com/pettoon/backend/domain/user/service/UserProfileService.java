@@ -7,6 +7,8 @@ import com.pettoon.backend.domain.pet.repository.PetRepository;
 import com.pettoon.backend.domain.story.entity.Story;
 import com.pettoon.backend.domain.story.entity.StoryVisibility;
 import com.pettoon.backend.domain.story.repository.StoryRepository;
+import com.pettoon.backend.domain.user.dto.IntroductionUpdateRequest;
+import com.pettoon.backend.domain.user.dto.IntroductionUpdateResponse;
 import com.pettoon.backend.domain.user.dto.UserProfileResponse;
 import com.pettoon.backend.domain.user.dto.UserProfileStoryResponse;
 import com.pettoon.backend.domain.user.entity.User;
@@ -202,4 +204,31 @@ public class UserProfileService {
                 nextCursor
         );
     }
+
+
+    @Transactional
+    public IntroductionUpdateResponse updateIntroduction(
+            Long loginUserId,
+            IntroductionUpdateRequest request
+    ) {
+        // 1. 로그인 사용자 조회
+        User user = userRepository.findById(loginUserId)
+                .orElseThrow(() -> new CustomException(
+                        CustomErrorCode.USER_NOT_FOUND
+                ));
+
+        // 2. 프로필 소개 수정
+        user.updateIntroduction(request.introduction());
+
+        // 3. 변경 사항 저장 및 updatedAt 갱신
+        userRepository.flush();
+
+        // 4. 응답 반환
+        return new IntroductionUpdateResponse(
+                user.getId(),
+                user.getIntroduction(),
+                user.getUpdatedAt()
+        );
+    }
+
 }
