@@ -23,7 +23,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.BeanUtils;
-import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
@@ -83,7 +82,7 @@ class AlbumServiceTest {
         List<AlbumWebtoonRepository.AlbumCount> counts = List.of(count(1L, 5), count(2L, 3));
         // 최신 날짜 순이라 앨범마다 처음 나온 이미지가 가장 최근 만화의 것이다
         List<AlbumWebtoonRepository.AlbumCover> covers = List.of(
-                cover(2L, "w/latest.png"), cover(1L, "w/x.png"), cover(2L, "w/older.png"));
+                cover(2L, 21L, "w/latest.png"), cover(1L, 11L, "w/x.png"), cover(2L, 20L, "w/older.png"));
         when(albumRepository.findByUser_IdOrderByIdDesc(USER_ID)).thenReturn(List.of(empty, noCover, withCover));
         when(albumWebtoonRepository.countByAlbum(USER_ID)).thenReturn(counts);
         when(albumWebtoonRepository.findCovers(USER_ID)).thenReturn(covers);
@@ -98,6 +97,28 @@ class AlbumServiceTest {
         assertThat(response.albums()).extracting("count").containsExactly(0L, 3L, 5L);
         assertThat(response.albums()).extracting("coverImageUrl").containsExactly(
                 null, "https://signed/w/latest.png", "https://signed/album/custom.png");
+        // 직접 설정한 이미지는 만화가 아니라서 표지 만화 ID가 없다
+        assertThat(response.albums()).extracting("coverWebtoonId").containsExactly(null, 21L, null);
+    }
+
+    @Test
+    void 앨범_목록에서_지정한_표지가_가장_최근_만화보다_우선한다() {
+        Album picked = album(2L, "표지 지정", null);
+        picked.changeCover(20L);
+        // 지정한 만화(30)가 앨범에서 이미 빠졌다면 지정하지 않은 것으로 본다
+        Album stale = album(3L, "빠진 표지", null);
+        stale.changeCover(30L);
+        List<AlbumWebtoonRepository.AlbumCover> covers = List.of(
+                cover(2L, 21L, "w/latest.png"), cover(2L, 20L, "w/older.png"), cover(3L, 31L, "w/only.png"));
+        when(albumRepository.findByUser_IdOrderByIdDesc(USER_ID)).thenReturn(List.of(stale, picked));
+        when(albumWebtoonRepository.countByAlbum(USER_ID)).thenReturn(List.of());
+        when(albumWebtoonRepository.findCovers(USER_ID)).thenReturn(covers);
+
+        AlbumListResponse response = albumService.getAlbums(USER_ID);
+
+        assertThat(response.albums()).extracting("coverWebtoonId").containsExactly(31L, 20L);
+        assertThat(response.albums()).extracting("coverImageUrl")
+                .containsExactly("https://signed/w/only.png", "https://signed/w/older.png");
     }
 
     @Test
@@ -116,6 +137,7 @@ class AlbumServiceTest {
         assertThat(response.name()).isEqualTo("새 앨범");
         assertThat(response.count()).isEqualTo(2L);
         assertThat(response.coverImageUrl()).isEqualTo("https://signed/w/new.png");
+        assertThat(response.coverWebtoonId()).isEqualTo(2L);
 
         ArgumentCaptor<Iterable<AlbumWebtoon>> saved = ArgumentCaptor.forClass(Iterable.class);
         verify(albumWebtoonRepository).saveAll(saved.capture());
@@ -131,6 +153,7 @@ class AlbumServiceTest {
 
         assertThat(response.count()).isZero();
         assertThat(response.coverImageUrl()).isNull();
+        assertThat(response.coverWebtoonId()).isNull();
         verify(webtoonRepository, never()).findByIdInAndUser_Id(any(), anyLong());
     }
 
@@ -150,23 +173,63 @@ class AlbumServiceTest {
     void 앨범_이름을_바꾸면_개수와_커버와_함께_돌려준다() {
         Album album = album(5L, "이전 이름", null);
         when(albumRepository.findByIdAndUser_Id(5L, USER_ID)).thenReturn(Optional.of(album));
-        when(albumWebtoonRepository.findImageUrlsByAlbumId(eq(5L), any(Pageable.class)))
-                .thenReturn(List.of("w/latest.png"));
+        List<AlbumWebtoonRepository.AlbumCover> covers = List.of(cover(5L, 8L, "w/latest.png"));
+        when(albumWebtoonRepository.findCoversByAlbumId(5L)).thenReturn(covers);
         when(albumWebtoonRepository.countByAlbum_Id(5L)).thenReturn(4L);
 
-        AlbumResponse response = albumService.rename(USER_ID, 5L, " 새 이름 ");
+        AlbumResponse response = albumService.update(USER_ID, 5L, " 새 이름 ", null);
 
         assertThat(album.getName()).isEqualTo("새 이름");
         assertThat(response.name()).isEqualTo("새 이름");
         assertThat(response.count()).isEqualTo(4L);
         assertThat(response.coverImageUrl()).isEqualTo("https://signed/w/latest.png");
+        assertThat(album.getCoverWebtoonId()).isNull();
+    }
+
+    @Test
+    void 앨범에_담긴_만화를_표지로_지정하면_이름은_그대로_두고_그_만화를_돌려준다() {
+        Album album = album(5L, "그대로", null);
+        when(albumRepository.findByIdAndUser_Id(5L, USER_ID)).thenReturn(Optional.of(album));
+        when(albumWebtoonRepository.existsByAlbum_IdAndWebtoon_Id(5L, 7L)).thenReturn(true);
+        List<AlbumWebtoonRepository.AlbumCover> covers =
+                List.of(cover(5L, 8L, "w/latest.png"), cover(5L, 7L, "w/picked.png"));
+        when(albumWebtoonRepository.findCoversByAlbumId(5L)).thenReturn(covers);
+        when(albumWebtoonRepository.countByAlbum_Id(5L)).thenReturn(2L);
+
+        AlbumResponse response = albumService.update(USER_ID, 5L, null, 7L);
+
+        assertThat(album.getName()).isEqualTo("그대로");
+        assertThat(album.getCoverWebtoonId()).isEqualTo(7L);
+        assertThat(response.coverWebtoonId()).isEqualTo(7L);
+        assertThat(response.coverImageUrl()).isEqualTo("https://signed/w/picked.png");
+    }
+
+    @Test
+    void 앨범에_담기지_않은_만화는_표지로_지정할_수_없고_아무것도_바꾸지_않는다() {
+        Album album = album(5L, "그대로", null);
+        when(albumRepository.findByIdAndUser_Id(5L, USER_ID)).thenReturn(Optional.of(album));
+        when(albumWebtoonRepository.existsByAlbum_IdAndWebtoon_Id(5L, 77L)).thenReturn(false);
+
+        assertThatThrownBy(() -> albumService.update(USER_ID, 5L, "새 이름", 77L))
+                .isInstanceOfSatisfying(CustomException.class, e ->
+                        assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.WEBTOON_NOT_IN_ALBUM));
+        assertThat(album.getName()).isEqualTo("그대로");
+        assertThat(album.getCoverWebtoonId()).isNull();
+    }
+
+    @Test
+    void 이름과_표지를_모두_보내지_않으면_400이다() {
+        assertThatThrownBy(() -> albumService.update(USER_ID, 5L, null, null))
+                .isInstanceOfSatisfying(CustomException.class, e ->
+                        assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.INVALID_INPUT));
+        verify(albumRepository, never()).findByIdAndUser_Id(anyLong(), anyLong());
     }
 
     @Test
     void 내_앨범이_아니면_이름_수정도_삭제도_담기_변경도_404이다() {
         when(albumRepository.findByIdAndUser_Id(99L, USER_ID)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> albumService.rename(USER_ID, 99L, "이름"))
+        assertThatThrownBy(() -> albumService.update(USER_ID, 99L, "이름", null))
                 .isInstanceOfSatisfying(CustomException.class, e ->
                         assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.ALBUM_NOT_FOUND));
         assertThatThrownBy(() -> albumService.delete(USER_ID, 99L))
@@ -208,6 +271,34 @@ class AlbumServiceTest {
         ArgumentCaptor<Iterable<AlbumWebtoon>> saved = ArgumentCaptor.forClass(Iterable.class);
         verify(albumWebtoonRepository).saveAll(saved.capture());
         assertThat(saved.getValue()).hasSize(1);
+    }
+
+    @Test
+    void 표지로_지정한_만화가_앨범에서_빠지면_표지를_비운다() {
+        Album album = album(5L, "앨범", null);
+        album.changeCover(1L);
+        when(albumRepository.findByIdAndUser_Id(5L, USER_ID)).thenReturn(Optional.of(album));
+        when(webtoonRepository.findByIdInAndUser_Id(any(Collection.class), eq(USER_ID)))
+                .thenReturn(List.of(webtoon(2L, LocalDate.of(2026, 10, 2), "w/2.png")));
+        when(albumWebtoonRepository.findWebtoonIdsByAlbumId(5L)).thenReturn(List.of(1L, 2L));
+
+        albumService.replaceWebtoons(USER_ID, 5L, List.of(2L));
+
+        assertThat(album.getCoverWebtoonId()).isNull();
+    }
+
+    @Test
+    void 표지가_아닌_만화가_빠지면_표지는_그대로이다() {
+        Album album = album(5L, "앨범", null);
+        album.changeCover(2L);
+        when(albumRepository.findByIdAndUser_Id(5L, USER_ID)).thenReturn(Optional.of(album));
+        when(webtoonRepository.findByIdInAndUser_Id(any(Collection.class), eq(USER_ID)))
+                .thenReturn(List.of(webtoon(2L, LocalDate.of(2026, 10, 2), "w/2.png")));
+        when(albumWebtoonRepository.findWebtoonIdsByAlbumId(5L)).thenReturn(List.of(1L, 2L));
+
+        albumService.replaceWebtoons(USER_ID, 5L, List.of(2L));
+
+        assertThat(album.getCoverWebtoonId()).isEqualTo(2L);
     }
 
     @Test
@@ -266,9 +357,10 @@ class AlbumServiceTest {
         return row;
     }
 
-    private AlbumWebtoonRepository.AlbumCover cover(Long albumId, String imageUrl) {
+    private AlbumWebtoonRepository.AlbumCover cover(Long albumId, Long webtoonId, String imageUrl) {
         AlbumWebtoonRepository.AlbumCover row = mock(AlbumWebtoonRepository.AlbumCover.class);
-        when(row.getAlbumId()).thenReturn(albumId);
+        lenient().when(row.getAlbumId()).thenReturn(albumId);
+        lenient().when(row.getWebtoonId()).thenReturn(webtoonId);
         lenient().when(row.getImageUrl()).thenReturn(imageUrl);
         return row;
     }

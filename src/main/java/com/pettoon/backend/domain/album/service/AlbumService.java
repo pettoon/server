@@ -14,10 +14,10 @@ import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
 import com.pettoon.backend.global.storage.StorageService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -49,17 +49,18 @@ public class AlbumService {
                         AlbumWebtoonRepository.AlbumCount::getWebtoonCount
                 ));
 
-        // 최신 날짜 순으로 읽으므로 앨범마다 처음 나온 이미지가 가장 최근 만화의 것이다
-        Map<Long, String> latestImages = new HashMap<>();
+        // 최신 날짜 순으로 읽으므로 앨범마다 처음 나온 항목이 가장 최근 만화다
+        Map<Long, List<CoverRef>> coversByAlbum = new HashMap<>();
         for (AlbumWebtoonRepository.AlbumCover cover : albumWebtoonRepository.findCovers(userId)) {
-            latestImages.putIfAbsent(cover.getAlbumId(), cover.getImageUrl());
+            coversByAlbum.computeIfAbsent(cover.getAlbumId(), id -> new ArrayList<>())
+                    .add(new CoverRef(cover.getWebtoonId(), cover.getImageUrl()));
         }
 
         List<AlbumResponse> responses = albums.stream()
                 .map(album -> toResponse(
                         album,
                         counts.getOrDefault(album.getId(), 0L),
-                        latestImages.get(album.getId())
+                        coversByAlbum.getOrDefault(album.getId(), List.of())
                 ))
                 .toList();
 
@@ -82,19 +83,36 @@ public class AlbumService {
                 webtoons.stream().map(webtoon -> AlbumWebtoon.of(album, webtoon)).toList()
         );
 
-        String latestImage = webtoons.stream()
-                .max(Comparator.comparing(Webtoon::getRecordDate))
-                .map(Webtoon::getImageUrl)
-                .orElse(null);
+        List<CoverRef> covers = webtoons.stream()
+                .sorted(Comparator.comparing(Webtoon::getRecordDate).reversed())
+                .map(webtoon -> new CoverRef(webtoon.getId(), webtoon.getImageUrl()))
+                .toList();
 
-        return toResponse(album, webtoons.size(), latestImage);
+        return toResponse(album, webtoons.size(), covers);
     }
 
-    /** G-4. 앨범 이름 수정 */
+    /**
+     * G-4. 앨범 이름·표지 수정. 보낸 항목만 바꾼다.
+     * 표지는 이 앨범에 담긴 만화여야 한다. (앨범은 내 것만 찾으므로 담긴 만화는 모두 내 만화다)
+     */
     @Transactional
-    public AlbumResponse rename(Long userId, Long albumId, String name) {
+    public AlbumResponse update(Long userId, Long albumId, String name, Long coverWebtoonId) {
+        if (name == null && coverWebtoonId == null) {
+            throw new CustomException(CustomErrorCode.INVALID_INPUT);
+        }
+
         Album album = findMyAlbum(userId, albumId);
-        album.rename(name.trim());
+
+        if (coverWebtoonId != null
+                && !albumWebtoonRepository.existsByAlbum_IdAndWebtoon_Id(albumId, coverWebtoonId)) {
+            throw new CustomException(CustomErrorCode.WEBTOON_NOT_IN_ALBUM);
+        }
+        if (name != null) {
+            album.rename(name.trim());
+        }
+        if (coverWebtoonId != null) {
+            album.changeCover(coverWebtoonId);
+        }
 
         return toResponse(album);
     }
@@ -121,6 +139,10 @@ public class AlbumService {
         removed.removeAll(targetIds);
         if (!removed.isEmpty()) {
             albumWebtoonRepository.deleteByAlbumIdAndWebtoonIds(albumId, removed);
+            // 표지로 지정한 만화가 빠지면 표지를 비워 가장 최근 만화를 보여 준다
+            if (removed.contains(album.getCoverWebtoonId())) {
+                album.clearCover();
+            }
         }
 
         albumWebtoonRepository.saveAll(
@@ -156,24 +178,41 @@ public class AlbumService {
     }
 
     private AlbumResponse toResponse(Album album) {
-        List<String> latest = albumWebtoonRepository.findImageUrlsByAlbumId(album.getId(), PageRequest.of(0, 1));
+        List<CoverRef> covers = albumWebtoonRepository.findCoversByAlbumId(album.getId()).stream()
+                .map(cover -> new CoverRef(cover.getWebtoonId(), cover.getImageUrl()))
+                .toList();
 
-        return toResponse(
-                album,
-                albumWebtoonRepository.countByAlbum_Id(album.getId()),
-                latest.isEmpty() ? null : latest.get(0)
-        );
+        return toResponse(album, albumWebtoonRepository.countByAlbum_Id(album.getId()), covers);
     }
 
-    /** 커버는 앨범에 설정한 것이 우선이고, 없으면 가장 최근 만화의 이미지를 쓴다. */
-    private AlbumResponse toResponse(Album album, long count, String latestImageKey) {
-        String coverKey = album.getCoverImageUrl() != null ? album.getCoverImageUrl() : latestImageKey;
+    /**
+     * 표지는 지정한 만화가 우선이고, 없으면 앨범에 직접 설정한 이미지, 그것도 없으면 가장 최근 만화다.
+     * 지정한 만화가 앨범에 더는 없으면(지정 뒤에 빠진 경우) 지정하지 않은 것으로 본다.
+     *
+     * @param covers 앨범에 담긴 만화를 최신 날짜 순으로 나열한 것
+     */
+    private AlbumResponse toResponse(Album album, long count, List<CoverRef> covers) {
+        CoverRef cover = covers.stream()
+                .filter(ref -> ref.webtoonId().equals(album.getCoverWebtoonId()))
+                .findFirst()
+                .orElse(null);
+        if (cover == null && album.getCoverImageUrl() != null) {
+            cover = new CoverRef(null, album.getCoverImageUrl());
+        }
+        if (cover == null && !covers.isEmpty()) {
+            cover = covers.get(0);
+        }
 
         return new AlbumResponse(
                 album.getId(),
                 album.getName(),
-                coverKey == null ? null : storageService.presignGet(coverKey),
+                cover == null ? null : storageService.presignGet(cover.imageKey()),
+                cover == null ? null : cover.webtoonId(),
                 count
         );
+    }
+
+    /** 표지 후보. 직접 설정한 이미지는 만화가 없어 webtoonId가 null이다. */
+    private record CoverRef(Long webtoonId, String imageKey) {
     }
 }

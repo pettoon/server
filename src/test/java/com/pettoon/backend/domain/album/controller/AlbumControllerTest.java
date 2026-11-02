@@ -67,7 +67,7 @@ class AlbumControllerTest {
     @Test
     void 앨범_목록을_돌려준다() throws Exception {
         when(albumService.getAlbums(USER_ID)).thenReturn(new AlbumListResponse(
-                124L, 12L, List.of(new AlbumResponse(3L, "집안세컷", "https://signed/c.png", 25L))));
+                124L, 12L, List.of(new AlbumResponse(3L, "집안세컷", "https://signed/c.png", 9L, 25L))));
 
         mockMvc.perform(get("/api/albums"))
                 .andExpect(status().isOk())
@@ -80,7 +80,7 @@ class AlbumControllerTest {
     @Test
     void 앨범을_만들면_이름과_만화_목록을_서비스에_전달한다() throws Exception {
         when(albumService.create(USER_ID, "새 앨범", List.of(1L, 2L)))
-                .thenReturn(new AlbumResponse(7L, "새 앨범", null, 2L));
+                .thenReturn(new AlbumResponse(7L, "새 앨범", null, null, 2L));
 
         mockMvc.perform(post("/api/albums")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -99,7 +99,7 @@ class AlbumControllerTest {
         mockMvc.perform(post("/api/albums").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"" + "가".repeat(101) + "\"}"))
                 .andExpect(status().isBadRequest());
-        mockMvc.perform(patch("/api/albums/5").contentType(MediaType.APPLICATION_JSON).content("{}"))
+        mockMvc.perform(patch("/api/albums/5").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"  \"}"))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(albumService);
@@ -107,7 +107,8 @@ class AlbumControllerTest {
 
     @Test
     void 이름을_수정하고_앨범을_삭제한다() throws Exception {
-        when(albumService.rename(USER_ID, 5L, "새 이름")).thenReturn(new AlbumResponse(5L, "새 이름", null, 0L));
+        when(albumService.update(USER_ID, 5L, "새 이름", null))
+                .thenReturn(new AlbumResponse(5L, "새 이름", null, null, 0L));
 
         mockMvc.perform(patch("/api/albums/5").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"새 이름\"}"))
@@ -122,8 +123,31 @@ class AlbumControllerTest {
     }
 
     @Test
+    void 표지로_지정할_만화를_서비스에_전달하고_표지_만화_ID를_돌려준다() throws Exception {
+        when(albumService.update(USER_ID, 5L, null, 42L))
+                .thenReturn(new AlbumResponse(5L, "앨범", "https://signed/c.png", 42L, 3L));
+
+        mockMvc.perform(patch("/api/albums/5").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"coverWebtoonId\":42}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.coverWebtoonId").value(42))
+                .andExpect(jsonPath("$.data.coverImageUrl").value("https://signed/c.png"));
+    }
+
+    @Test
+    void 앨범에_없는_만화를_표지로_고르면_400이다() throws Exception {
+        when(albumService.update(USER_ID, 5L, null, 77L))
+                .thenThrow(new CustomException(CustomErrorCode.WEBTOON_NOT_IN_ALBUM));
+
+        mockMvc.perform(patch("/api/albums/5").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"coverWebtoonId\":77}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(CustomErrorCode.WEBTOON_NOT_IN_ALBUM.getCode()));
+    }
+
+    @Test
     void 없는_앨범이면_404이다() throws Exception {
-        when(albumService.rename(USER_ID, 99L, "이름"))
+        when(albumService.update(USER_ID, 99L, "이름", null))
                 .thenThrow(new CustomException(CustomErrorCode.ALBUM_NOT_FOUND));
 
         mockMvc.perform(patch("/api/albums/99").contentType(MediaType.APPLICATION_JSON)

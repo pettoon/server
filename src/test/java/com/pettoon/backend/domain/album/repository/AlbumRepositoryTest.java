@@ -5,7 +5,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.LocalDate;
@@ -88,10 +87,20 @@ class AlbumRepositoryTest {
                 .filter(c -> c.getAlbumId() == albumA).findFirst().orElseThrow();
         assertThat(firstOfAlbumA.getImageUrl()).isEqualTo("w/new.png");
 
-        assertThat(albumWebtoonRepository.findImageUrlsByAlbumId(albumA, PageRequest.of(0, 1)))
-                .containsExactly("w/new.png");
-        assertThat(albumWebtoonRepository.findImageUrlsByAlbumId(albumB, PageRequest.of(0, 1)))
+        assertThat(firstOfAlbumA.getWebtoonId()).isEqualTo(webtoonNew);
+
+        assertThat(albumWebtoonRepository.findCoversByAlbumId(albumA))
+                .extracting(AlbumWebtoonRepository.AlbumCover::getWebtoonId)
+                .containsExactly(webtoonNew, webtoonOld);
+        assertThat(albumWebtoonRepository.findCoversByAlbumId(albumB))
+                .extracting(AlbumWebtoonRepository.AlbumCover::getImageUrl)
                 .containsExactly("w/old.png");
+    }
+
+    @Test
+    void 앨범에_담긴_만화인지_확인한다() {
+        assertThat(albumWebtoonRepository.existsByAlbum_IdAndWebtoon_Id(albumA, webtoonNew)).isTrue();
+        assertThat(albumWebtoonRepository.existsByAlbum_IdAndWebtoon_Id(albumB, webtoonNew)).isFalse();
     }
 
     @Test

@@ -1,7 +1,6 @@
 package com.pettoon.backend.domain.album.repository;
 
 import com.pettoon.backend.domain.album.entity.AlbumWebtoon;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -21,6 +20,8 @@ public interface AlbumWebtoonRepository extends JpaRepository<AlbumWebtoon, Long
     interface AlbumCover {
         Long getAlbumId();
 
+        Long getWebtoonId();
+
         String getImageUrl();
     }
 
@@ -29,17 +30,21 @@ public interface AlbumWebtoonRepository extends JpaRepository<AlbumWebtoon, Long
             + "where aw.album.user.id = :userId group by aw.album.id")
     List<AlbumCount> countByAlbum(@Param("userId") Long userId);
 
-    /** 내 앨범에 담긴 만화 이미지를 최신 날짜 순으로. 앨범마다 첫 항목이 커버 후보다. */
-    @Query("select aw.album.id as albumId, w.imageUrl as imageUrl from AlbumWebtoon aw join aw.webtoon w "
+    /** 내 앨범에 담긴 만화(ID, 이미지)를 최신 날짜 순으로. 앨범마다 첫 항목이 커버 후보다. */
+    @Query("select aw.album.id as albumId, w.id as webtoonId, w.imageUrl as imageUrl "
+            + "from AlbumWebtoon aw join aw.webtoon w "
             + "where aw.album.user.id = :userId order by w.recordDate desc")
     List<AlbumCover> findCovers(@Param("userId") Long userId);
 
     long countByAlbum_Id(Long albumId);
 
-    /** 한 앨범에 담긴 만화 이미지를 최신 날짜 순으로 */
-    @Query("select w.imageUrl from AlbumWebtoon aw join aw.webtoon w where aw.album.id = :albumId "
+    /** 한 앨범에 담긴 만화(ID, 이미지)를 최신 날짜 순으로 */
+    @Query("select aw.album.id as albumId, w.id as webtoonId, w.imageUrl as imageUrl "
+            + "from AlbumWebtoon aw join aw.webtoon w where aw.album.id = :albumId "
             + "order by w.recordDate desc")
-    List<String> findImageUrlsByAlbumId(@Param("albumId") Long albumId, Pageable pageable);
+    List<AlbumCover> findCoversByAlbumId(@Param("albumId") Long albumId);
+
+    boolean existsByAlbum_IdAndWebtoon_Id(Long albumId, Long webtoonId);
 
     @Query("select aw.webtoon.id from AlbumWebtoon aw where aw.album.id = :albumId")
     List<Long> findWebtoonIdsByAlbumId(@Param("albumId") Long albumId);
