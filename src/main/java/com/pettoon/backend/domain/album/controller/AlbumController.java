@@ -65,17 +65,23 @@ public class AlbumController {
                 albumService.create(userId, request.name(), request.webtoonIds())));
     }
 
-    @Operation(summary = "앨범 이름 수정", description = "내 앨범의 이름을 수정합니다.")
+    @Operation(
+            summary = "앨범 이름·표지 수정",
+            description = "내 앨범의 이름과 표지를 수정합니다. 보낸 항목만 바뀌고, name과 coverWebtoonId를 둘 다 생략하면 400입니다. "
+                    + "coverWebtoonId는 이 앨범에 담긴 만화여야 합니다. 표지로 지정한 만화를 앨범에서 빼면 "
+                    + "표지는 가장 최근 만화로 돌아갑니다."
+    )
     @ApiResponse(responseCode = "200", description = "수정 성공")
+    @ApiResponse(responseCode = "400", description = "name과 coverWebtoonId가 모두 없음, 이름이 비었음, 또는 앨범에 담기지 않은 만화(WEBTOON_NOT_IN_ALBUM, 5002)")
     @ApiResponse(responseCode = "404", description = "앨범을 찾을 수 없음")
     @PatchMapping("/{albumId}")
-    public ResponseEntity<BaseResponse<AlbumResponse>> rename(
+    public ResponseEntity<BaseResponse<AlbumResponse>> update(
             @AuthenticationPrincipal Long userId,
             @PathVariable Long albumId,
             @Valid @RequestBody AlbumUpdateRequest request
     ) {
         return ResponseEntity.ok(BaseResponse.success(
-                albumService.rename(userId, albumId, request.name())));
+                albumService.update(userId, albumId, request.name(), request.coverWebtoonId())));
     }
 
     @Operation(summary = "앨범 삭제", description = "내 앨범을 지웁니다. 담긴 만화는 남고 앨범과의 연결만 지워집니다.")

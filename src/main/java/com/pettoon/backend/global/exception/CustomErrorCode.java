@@ -62,6 +62,7 @@ public enum CustomErrorCode {
 
     // Album (5xxx)
     ALBUM_NOT_FOUND(NOT_FOUND, 5001, "앨범을 찾을 수 없습니다."),
+    WEBTOON_NOT_IN_ALBUM(BAD_REQUEST, 5002, "앨범에 담긴 만화만 표지로 지정할 수 있어요."),
 
     // Story (6xxx)
     STORY_NOT_FOUND(NOT_FOUND, 6001, "스토리를 찾을 수 없습니다."),
