@@ -9,4 +9,7 @@ public interface NotificationSettingRepository
         extends JpaRepository<NotificationSetting, Long> {
 
     Optional<NotificationSetting> findByUser_Id(Long userId);
+
+    // 회원탈퇴 시 알림 설정 삭제
+    void deleteByUser_Id(Long userId);
 }

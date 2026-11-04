@@ -7,6 +7,7 @@ import com.pettoon.backend.domain.follow.service.FollowService;
 import com.pettoon.backend.domain.user.dto.*;
 import com.pettoon.backend.domain.user.service.UserProfileService;
 import com.pettoon.backend.domain.user.service.UserSearchService;
+import com.pettoon.backend.domain.user.service.UserWithdrawalService;
 import com.pettoon.backend.global.common.BaseResponse;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -32,6 +33,7 @@ public class UserController {
     private final UserSearchService userSearchService;
     private final FollowService followService;
     private final UserProfileService userProfileService;
+    private final UserWithdrawalService userWithdrawalService;
 
     /*@Operation(
             summary = "활동 통계 조회",
@@ -41,17 +43,26 @@ public class UserController {
     @GetMapping("/me/stats")
     public ResponseEntity<BaseResponse<UserStatsResponse>> getMyStats() {
         return notImplemented();
-    }
+    }*/
 
     @Operation(
             summary = "회원 탈퇴",
-            description = "로그인한 사용자의 계정을 탈퇴 처리합니다."
+            description = "로그인한 사용자의 계정과 관련 데이터를 삭제합니다."
     )
-    @ApiResponse(responseCode = "200", description = "회원 탈퇴 성공")
+    @ApiResponse(
+            responseCode = "200",
+            description = "회원 탈퇴 성공"
+    )
     @DeleteMapping("/me")
-    public ResponseEntity<BaseResponse<Void>> withdraw() {
-        return notImplemented();
-    }*/
+    public ResponseEntity<BaseResponse<Void>> withdraw(
+            @AuthenticationPrincipal Long userId
+    ) {
+        userWithdrawalService.withdraw(userId);
+
+        return ResponseEntity.ok(
+                BaseResponse.success(null)
+        );
+    }
 
 
     @Operation(

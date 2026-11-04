@@ -1,6 +1,8 @@
 
 package com.pettoon.backend.global.jwt;
 
+import com.pettoon.backend.domain.user.repository.UserRepository;
+import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -22,14 +24,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider jwtTokenProvider;
     private final HandlerExceptionResolver handlerExceptionResolver;
+    private final UserRepository userRepository;
 
     public JwtAuthenticationFilter(
             JwtTokenProvider jwtTokenProvider,
             @Qualifier("handlerExceptionResolver")
-            HandlerExceptionResolver handlerExceptionResolver
+            HandlerExceptionResolver handlerExceptionResolver,
+            UserRepository userRepository
     ) {
         this.jwtTokenProvider = jwtTokenProvider;
         this.handlerExceptionResolver = handlerExceptionResolver;
+        this.userRepository = userRepository;
     }
 
     @Override
@@ -48,10 +53,20 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
                 String token = authorizationHeader.substring(7);
 
+                // 1. Access Token 유효성 검증
                 jwtTokenProvider.validateAccessToken(token);
 
+                // 2. JWT에서 사용자 ID 추출
                 Long userId = jwtTokenProvider.getUserId(token);
 
+                // 3. 탈퇴한 사용자 여부 확인
+                if (!userRepository.existsById(userId)) {
+                    throw new CustomException(
+                            CustomErrorCode.USER_NOT_FOUND
+                    );
+                }
+
+                // 4. Spring Security 인증 객체 생성
                 UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(
                                 userId,
@@ -61,6 +76,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                                 )
                         );
 
+                // 5. SecurityContext에 인증 정보 저장
                 SecurityContextHolder.getContext()
                         .setAuthentication(authentication);
             }

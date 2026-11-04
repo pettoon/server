@@ -87,7 +87,8 @@ public class GlobalExceptionHandler {
         log.error("UnhandledException - url: {}, method: {}, exceptionType: {}",
                 request.getRequestURI(),
                 request.getMethod(),
-                e.getClass().getSimpleName());
+                e.getClass().getSimpleName(),
+                e);
 
         return buildResponseEntity(CustomErrorCode.INTERNAL_SERVER_ERROR);
     }

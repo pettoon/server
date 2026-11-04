@@ -1,3 +1,4 @@
+
 package com.pettoon.backend.domain.album.repository;
 
 import com.pettoon.backend.domain.album.entity.AlbumWebtoon;
@@ -42,16 +43,25 @@ public interface AlbumWebtoonRepository extends JpaRepository<AlbumWebtoon, Long
     @Query("select aw.album.id as albumId, w.id as webtoonId, w.imageUrl as imageUrl "
             + "from AlbumWebtoon aw join aw.webtoon w where aw.album.id = :albumId "
             + "order by w.recordDate desc")
-    List<AlbumCover> findCoversByAlbumId(@Param("albumId") Long albumId);
+    List<AlbumCover> findCoversByAlbumId(
+            @Param("albumId") Long albumId
+    );
 
-    boolean existsByAlbum_IdAndWebtoon_Id(Long albumId, Long webtoonId);
+    boolean existsByAlbum_IdAndWebtoon_Id(
+            Long albumId,
+            Long webtoonId
+    );
 
     @Query("select aw.webtoon.id from AlbumWebtoon aw where aw.album.id = :albumId")
-    List<Long> findWebtoonIdsByAlbumId(@Param("albumId") Long albumId);
+    List<Long> findWebtoonIdsByAlbumId(
+            @Param("albumId") Long albumId
+    );
 
     @Modifying
     @Query("delete from AlbumWebtoon aw where aw.album.id = :albumId")
-    void deleteByAlbumId(@Param("albumId") Long albumId);
+    void deleteByAlbumId(
+            @Param("albumId") Long albumId
+    );
 
     @Modifying
     @Query("delete from AlbumWebtoon aw where aw.album.id = :albumId and aw.webtoon.id in :webtoonIds")
@@ -60,4 +70,20 @@ public interface AlbumWebtoonRepository extends JpaRepository<AlbumWebtoon, Long
             @Param("webtoonIds") Collection<Long> webtoonIds
     );
 
+    /** 회원탈퇴 시 사용자의 앨범 연결 데이터 삭제 */
+    @Modifying
+    @Query("""
+            DELETE FROM AlbumWebtoon aw
+            WHERE aw.album.id IN (
+                SELECT a.id
+                FROM Album a
+                WHERE a.user.id = :userId
+            )
+            OR aw.webtoon.id IN (
+                SELECT w.id
+                FROM Webtoon w
+                WHERE w.user.id = :userId
+            )
+            """)
+    int deleteForWithdrawal(@Param("userId") Long userId);
 }

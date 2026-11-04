@@ -93,4 +93,5 @@ class JwtTokenProviderTest {
                 jwtTokenProvider.validateAccessToken(expiredToken)
         ).isInstanceOf(CustomException.class);
     }
+
 }

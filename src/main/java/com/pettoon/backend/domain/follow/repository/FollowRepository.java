@@ -4,6 +4,7 @@ package com.pettoon.backend.domain.follow.repository;
 import com.pettoon.backend.domain.follow.entity.Follow;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -71,5 +72,12 @@ public interface FollowRepository extends JpaRepository<Follow, Long> {
     // 전체 팔로잉 수
     long countByFollower_Id(Long userId);
 
-
+    // 회원탈퇴 시 팔로워 및 팔로잉 관계 모두 삭제
+    @Modifying
+    @Query("""
+    DELETE FROM Follow f
+    WHERE f.follower.id = :userId
+       OR f.following.id = :userId
+    """)
+    int deleteForWithdrawal(@Param("userId") Long userId);
 }
