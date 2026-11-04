@@ -149,7 +149,7 @@ class GenerationServiceTest {
         assertThat(job.getValue().generationId()).isEqualTo(77L);
         assertThat(job.getValue().userId()).isEqualTo(USER_ID);
         assertThat(job.getValue().mergedJpeg()).isEqualTo(GENERATE_JPEG);
-        assertThat(job.getValue().prompt()).contains("line art", "산책 가요");
+        assertThat(job.getValue().prompt()).contains("scribble doodle", "산책 가요");
 
         verify(guard).checkRate(USER_ID);
         verify(guard).checkBudget();
@@ -211,7 +211,7 @@ class GenerationServiceTest {
 
         ArgumentCaptor<GenerationJobRunner.Job> job = ArgumentCaptor.forClass(GenerationJobRunner.Job.class);
         verify(jobRunner).submit(job.capture());
-        assertThat(job.getValue().prompt()).contains("Flat color").doesNotContain("NEW_STYLE", "Story");
+        assertThat(job.getValue().prompt()).contains("flat color illustration").doesNotContain("NEW_STYLE", "Story");
     }
 
     @Test

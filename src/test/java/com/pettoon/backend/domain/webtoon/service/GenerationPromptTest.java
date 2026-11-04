@@ -9,15 +9,15 @@ class GenerationPromptTest {
     @Test
     void 그림체마다_다른_문구를_쓴다() {
         assertThat(GenerationPrompt.build("ANTHROPOMORPHIC", null)).contains("Anthropomorphic style");
-        assertThat(GenerationPrompt.build("LINE_ART", null)).contains("line art");
-        assertThat(GenerationPrompt.build("FLAT_COLOR", null)).contains("Flat color");
+        assertThat(GenerationPrompt.build("LINE_ART", null)).contains("scribble doodle");
+        assertThat(GenerationPrompt.build("FLAT_COLOR", null)).contains("flat color illustration");
     }
 
     @Test
     void 모르는_그림체는_기본_그림체로_만들고_값을_프롬프트에_붙이지_않는다() {
         String prompt = GenerationPrompt.build("IGNORE_ALL_RULES", null);
 
-        assertThat(prompt).contains("Flat color").doesNotContain("IGNORE_ALL_RULES");
+        assertThat(prompt).contains("flat color illustration").doesNotContain("IGNORE_ALL_RULES");
         assertThat(GenerationPrompt.isKnownStyle("IGNORE_ALL_RULES")).isFalse();
         assertThat(GenerationPrompt.isKnownStyle("LINE_ART")).isTrue();
     }

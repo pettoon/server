@@ -8,9 +8,16 @@ final class GenerationPrompt {
     static final String DEFAULT_STYLE = "FLAT_COLOR";
 
     private static final Map<String, String> STYLES = Map.of(
-            "ANTHROPOMORPHIC", "Anthropomorphic style: the pet does human daily-life actions in each panel.",
-            "LINE_ART", "Free-flowing simple line art style, minimal colors.",
-            "FLAT_COLOR", "Flat color style with simple shapes and a limited palette.");
+            "ANTHROPOMORPHIC", "Anthropomorphic style: the pets act like humans doing everyday activities, wearing simple "
+                    + "human clothes and using human objects (cups, laptops, books, chairs), sitting and standing like "
+                    + "people with expressive faces. Cute, soft semi-realistic rendering with warm soft lighting.",
+            "LINE_ART", "Crude scribble doodle style: the world's most clumsy, wobbly lines, as if drawn with a mouse in "
+                    + "MS Paint, looking almost like the pet but not quite, pixel-level amateur drawing on a plain white "
+                    + "background, proudly sloppy.",
+            "FLAT_COLOR", "Naive minimalist flat color illustration: no outlines, no shading, no gradients, no texture. "
+                    + "Each animal is simplified into rounded solid-color shapes with tiny dot eyes and a small nose, "
+                    + "still recognizable by its fur color and markings. Only a few solid colors, with plain flat color "
+                    + "shapes as the background.");
 
     private GenerationPrompt() {
     }
