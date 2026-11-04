@@ -68,6 +68,7 @@ class GenerationServiceTest {
     @Mock private ImageProcessor imageProcessor;
     @Mock private AnimalClassifier animalClassifier;
     @Mock private GenerationJobRunner jobRunner;
+    @Mock private StylePromptResolver stylePromptResolver;
     @Mock private PlatformTransactionManager transactionManager;
 
     private Pet pet;
@@ -80,16 +81,21 @@ class GenerationServiceTest {
         user = mock(User.class);
         lenient().when(entityManager.getReference(Pet.class, 10L)).thenReturn(pet);
         lenient().when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        // 시험용 문구가 있으면 그 값, 없으면 공통코드 문구 대신 "STYLE TEXT"
+        lenient().when(stylePromptResolver.resolve(any(), any())).thenAnswer(invocation -> {
+            String testPrompt = invocation.getArgument(1);
+            return testPrompt != null && !testPrompt.isBlank() ? testPrompt.trim() : "STYLE TEXT";
+        });
 
         // 2026-10-28 14:30 KST
         Clock clock = Clock.fixed(Instant.parse("2026-10-28T05:30:00Z"), ZoneId.of("Asia/Seoul"));
         service = new GenerationService(fileService, storageService, entityManager, generationRepository,
                 webtoonRepository, quotaService, new GenerationQuotaProperties(2, 20, 10000, 25, 10), guard,
-                imageProcessor, animalClassifier, jobRunner, clock, transactionManager);
+                imageProcessor, animalClassifier, jobRunner, stylePromptResolver, clock, transactionManager);
     }
 
     private GenerationCreateRequest request(String style, String prompt, List<String> keys) {
-        return new GenerationCreateRequest(prompt, style, keys, null);
+        return new GenerationCreateRequest(prompt, style, keys, null, null);
     }
 
     /** 요청이 사진 준비와 판별 단계까지 갈 수 있게 필요한 가짜 동작을 만든다. */
@@ -149,7 +155,8 @@ class GenerationServiceTest {
         assertThat(job.getValue().generationId()).isEqualTo(77L);
         assertThat(job.getValue().userId()).isEqualTo(USER_ID);
         assertThat(job.getValue().mergedJpeg()).isEqualTo(GENERATE_JPEG);
-        assertThat(job.getValue().prompt()).contains("line art", "산책 가요");
+        assertThat(job.getValue().prompt()).contains("STYLE TEXT", "산책 가요");
+        verify(stylePromptResolver).resolve("LINE_ART", null);
 
         verify(guard).checkRate(USER_ID);
         verify(guard).checkBudget();
@@ -171,7 +178,7 @@ class GenerationServiceTest {
             return saved;
         });
 
-        service.create(USER_ID, new GenerationCreateRequest("다시", "LINE_ART", KEYS, 30L));
+        service.create(USER_ID, new GenerationCreateRequest("다시", "LINE_ART", KEYS, 30L, null));
 
         ArgumentCaptor<WebtoonGeneration> saved = ArgumentCaptor.forClass(WebtoonGeneration.class);
         verify(generationRepository).save(saved.capture());
@@ -185,7 +192,7 @@ class GenerationServiceTest {
         when(generationRepository.findPetIdByUserId(USER_ID)).thenReturn(java.util.Optional.of(10L));
         when(webtoonRepository.findByIdAndUser_Id(99L, USER_ID)).thenReturn(java.util.Optional.empty());
 
-        assertThatThrownBy(() -> service.create(USER_ID, new GenerationCreateRequest(null, "LINE_ART", KEYS, 99L)))
+        assertThatThrownBy(() -> service.create(USER_ID, new GenerationCreateRequest(null, "LINE_ART", KEYS, 99L, null)))
                 .isInstanceOfSatisfying(CustomException.class, e ->
                         assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.WEBTOON_NOT_FOUND));
         verifyNoInteractions(imageProcessor, animalClassifier, jobRunner, guard);
@@ -211,7 +218,29 @@ class GenerationServiceTest {
 
         ArgumentCaptor<GenerationJobRunner.Job> job = ArgumentCaptor.forClass(GenerationJobRunner.Job.class);
         verify(jobRunner).submit(job.capture());
-        assertThat(job.getValue().prompt()).contains("Flat color").doesNotContain("NEW_STYLE", "Story");
+        assertThat(job.getValue().prompt()).contains("STYLE TEXT").doesNotContain("NEW_STYLE", "Story");
+        verify(stylePromptResolver).resolve("NEW_STYLE", null);
+    }
+
+    @Test
+    void 시험용_문구가_있으면_그_문구에_3컷_지시와_상황_설명을_붙여_만든다() {
+        stubUntilClassify(ALL_ANIMALS);
+        stubReserve(0, 0);
+        when(generationRepository.save(any(WebtoonGeneration.class))).thenAnswer(invocation -> {
+            WebtoonGeneration saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", 6L);
+            return saved;
+        });
+
+        service.create(USER_ID, new GenerationCreateRequest("산책 가요", "LINE_ART", KEYS, null, "  Designer style.  "));
+
+        ArgumentCaptor<GenerationJobRunner.Job> job = ArgumentCaptor.forClass(GenerationJobRunner.Job.class);
+        verify(jobRunner).submit(job.capture());
+        assertThat(job.getValue().prompt())
+                .startsWith("The input is three pet photos stacked vertically")
+                .contains("Keep each pet's look. Designer style. Story", "\"산책 가요\"")
+                .doesNotContain("STYLE TEXT");
+        verify(stylePromptResolver).resolve("LINE_ART", "  Designer style.  ");
     }
 
     @Test

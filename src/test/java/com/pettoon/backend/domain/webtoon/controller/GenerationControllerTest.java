@@ -116,6 +116,21 @@ class GenerationControllerTest {
     }
 
     @Test
+    void 시험용_그림체_문구를_서비스에_넘긴다() throws Exception {
+        when(generationService.create(any(), any()))
+                .thenReturn(new GenerationCreateResponse(79L, "PROCESSING", 1, 19));
+
+        mockMvc.perform(post("/api/webtoon-generations").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"style\":\"LINE_ART\",\"sourceImageKeys\":[\"dev/a.jpg\",\"dev/b.jpg\",\"dev/c.jpg\"],"
+                                + "\"testPrompt\":\"Designer style.\"}"))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<GenerationCreateRequest> sent = ArgumentCaptor.forClass(GenerationCreateRequest.class);
+        verify(generationService).create(org.mockito.ArgumentMatchers.eq(USER_ID), sent.capture());
+        assertThat(sent.getValue().testPrompt()).isEqualTo("Designer style.");
+    }
+
+    @Test
     void 생성_상태를_조회한다() throws Exception {
         when(generationQueryService.getDetail(USER_ID, 6L)).thenReturn(new GenerationDetailResponse(
                 6L, "SUCCEEDED", null, "산책", List.of("https://signed/1", "https://signed/2", "https://signed/3"), null,
@@ -268,6 +283,7 @@ class GenerationControllerTest {
                 "{\"style\":\"LINE_ART\",\"prompt\":\"" + "가".repeat(101) + "\",\"sourceImageKeys\":[\"a\",\"b\",\"c\"]}",
                 "{\"style\":\"" + "S".repeat(31) + "\",\"sourceImageKeys\":[\"a\",\"b\",\"c\"]}",
                 "{\"style\":\"LINE_ART\",\"sourceImageKeys\":[\"a\",\"b\",\"c\"],\"replaceWebtoonId\":0}",
+                "{\"style\":\"LINE_ART\",\"sourceImageKeys\":[\"a\",\"b\",\"c\"],\"testPrompt\":\"" + "p".repeat(2001) + "\"}",
         };
 
         for (String body : bodies) {
