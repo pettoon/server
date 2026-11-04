@@ -1,23 +1,10 @@
 package com.pettoon.backend.domain.webtoon.service;
 
-import java.util.Map;
-
-/** 이미지 생성 모델에 보낼 프롬프트. 그림체마다 문구를 서버에 고정해 두고, 사용자가 보낸 값은 붙이지 않는다. */
+/**
+ * 이미지 생성 모델에 보낼 프롬프트. 3컷 배치 지시는 서버에 고정하고, 그림체 문구는 공통코드(또는 디자인 시험용 testPrompt)에서
+ * 받는다(StylePromptResolver). 사용자가 쓴 상황 설명은 따옴표 안의 글로만 붙인다.
+ */
 final class GenerationPrompt {
-
-    static final String DEFAULT_STYLE = "FLAT_COLOR";
-
-    private static final Map<String, String> STYLES = Map.of(
-            "ANTHROPOMORPHIC", "Anthropomorphic style: the pets act like humans doing everyday activities, wearing simple "
-                    + "human clothes and using human objects (cups, laptops, books, chairs), sitting and standing like "
-                    + "people with expressive faces. Cute, soft semi-realistic rendering with warm soft lighting.",
-            "LINE_ART", "Crude scribble doodle style: the world's most clumsy, wobbly lines, as if drawn with a mouse in "
-                    + "MS Paint, looking almost like the pet but not quite, pixel-level amateur drawing on a plain white "
-                    + "background, proudly sloppy.",
-            "FLAT_COLOR", "Naive minimalist flat color illustration: no outlines, no shading, no gradients, no texture. "
-                    + "Each animal is simplified into rounded solid-color shapes with tiny dot eyes and a small nose, "
-                    + "still recognizable by its fur color and markings. Only a few solid colors, with plain flat color "
-                    + "shapes as the background.");
 
     private GenerationPrompt() {
     }
@@ -43,13 +30,11 @@ final class GenerationPrompt {
                 + "(such as a harness or leash) as in the other panels. No text.";
     }
 
-    static boolean isKnownStyle(String style) {
-        return STYLES.containsKey(style);
-    }
-
-    /** story는 사용자가 쓴 상황 설명(100자 이내). 줄바꿈 등은 공백으로 바꾸고 따옴표 안의 글로만 전달한다. */
-    static String build(String style, String story) {
-        String styleText = STYLES.getOrDefault(style, STYLES.get(DEFAULT_STYLE));
+    /**
+     * @param styleText 그림체 문구. 공통코드 WEBTOON_STYLE의 option_value, 또는 디자인 시험용 testPrompt
+     * @param story     사용자가 쓴 상황 설명(100자 이내). 줄바꿈 등은 공백으로 바꾸고 따옴표 안의 글로만 전달한다.
+     */
+    static String build(String styleText, String story) {
         String storyText = "";
         if (story != null && !story.isBlank()) {
             String plain = story.replaceAll("[\\p{Cntrl}\"]+", " ").replaceAll("\\s+", " ").trim();

@@ -42,7 +42,7 @@ class CommonCodeControllerTest {
         when(commonCodeService.getCodes(List.of("PET_SPECIES", "PET_GENDER")))
                 .thenReturn(new CommonCodeListResponse(List.of(
                         new CommonCodeGroupResponse("PET_SPECIES", "반려동물 종류", List.of(
-                                new CommonCodeItemResponse("DOG", "강아지", null, 1)
+                                new CommonCodeItemResponse("DOG", "강아지", null, 1, null)
                         ))
                 )));
 

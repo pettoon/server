@@ -70,6 +70,7 @@ public class GenerationService {
     private final ImageProcessor imageProcessor;
     private final AnimalClassifier animalClassifier;
     private final GenerationJobRunner jobRunner;
+    private final StylePromptResolver stylePromptResolver;
     private final Clock clock;
     private final TransactionTemplate transaction;
     private final Semaphore prepareGate = new Semaphore(PREPARE_PERMITS);
@@ -85,6 +86,7 @@ public class GenerationService {
                              ImageProcessor imageProcessor,
                              AnimalClassifier animalClassifier,
                              GenerationJobRunner jobRunner,
+                             StylePromptResolver stylePromptResolver,
                              Clock clock,
                              PlatformTransactionManager transactionManager) {
         this.fileService = fileService;
@@ -98,6 +100,7 @@ public class GenerationService {
         this.imageProcessor = imageProcessor;
         this.animalClassifier = animalClassifier;
         this.jobRunner = jobRunner;
+        this.stylePromptResolver = stylePromptResolver;
         this.clock = clock;
         this.transaction = new TransactionTemplate(transactionManager);
     }
@@ -113,23 +116,27 @@ public class GenerationService {
                 .orElseThrow(() -> new CustomException(CustomErrorCode.PET_REQUIRED));
         LocalDate replaceDate = replaceDateOf(userId, request.replaceWebtoonId());
 
+        String style = request.style().trim();
+        String story = request.prompt() == null || request.prompt().isBlank() ? null : request.prompt().trim();
+        boolean testPrompt = request.testPrompt() != null && !request.testPrompt().isBlank();
+        // 문구를 못 찾으면 비용이 드는 판별 전에 실패한다
+        String styleText = stylePromptResolver.resolve(style, request.testPrompt());
+
         guard.checkRate(userId);
         guard.checkBudget();
 
         Prepared prepared = prepareImages(keys);
         requireAnimalPhotos(prepared.classifyJpeg());
 
-        String style = request.style().trim();
-        String story = request.prompt() == null || request.prompt().isBlank() ? null : request.prompt().trim();
-        if (!GenerationPrompt.isKnownStyle(style)) {
-            log.warn("모르는 그림체라 기본 그림체({})로 만듭니다. style={}", GenerationPrompt.DEFAULT_STYLE, style);
-        }
-
         Reservation reservation = reserve(userId, petId, story, style, keys, replaceDate);
+        if (testPrompt) {
+            log.info("디자인 시험용 그림체 문구(testPrompt)로 만듭니다. generationId={} style={} length={}",
+                    reservation.generationId(), style, styleText.length());
+        }
 
         try {
             jobRunner.submit(new GenerationJobRunner.Job(
-                    reservation.generationId(), userId, prepared.generateJpeg(), GenerationPrompt.build(style, story)));
+                    reservation.generationId(), userId, prepared.generateJpeg(), GenerationPrompt.build(styleText, story)));
         } catch (RejectedExecutionException e) {
             release(reservation.generationId());
             throw new CustomException(CustomErrorCode.GENERATION_BUSY);

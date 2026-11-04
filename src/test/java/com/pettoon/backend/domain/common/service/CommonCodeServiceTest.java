@@ -104,6 +104,26 @@ class CommonCodeServiceTest {
         assertThat(response.groups().get(0).codes()).isEmpty();
     }
 
+    @Test
+    void 그림체_코드는_AI_문구를_prompt로_돌려주고_나머지_코드는_null이다() {
+        when(commonCodeGroupRepository.findByActiveTrueAndGroupCodeInOrderByIdAsc(List.of("WEBTOON_STYLE", "PET_GENDER")))
+                .thenReturn(List.of(group("WEBTOON_STYLE", "만화 그림체"), group("PET_GENDER", "반려동물 성별")));
+        CommonCode lineArt = code("WEBTOON_STYLE", "LINE_ART", "라인아트", 1);
+        ReflectionTestUtils.setField(lineArt, "optionValue", "Crude scribble doodle style.");
+        when(commonCodeRepository.findByActiveTrueAndGroupCodeInOrderByGroupCodeAscSortOrderAscIdAsc(
+                List.of("WEBTOON_STYLE", "PET_GENDER")
+        )).thenReturn(List.of(code("PET_GENDER", "MALE", "남자", 1), lineArt));
+
+        CommonCodeListResponse response = commonCodeService.getCodes(List.of("WEBTOON_STYLE", "PET_GENDER"));
+
+        assertThat(response.groups().get(0).codes())
+                .extracting("code", "optionValue")
+                .containsExactly(tuple("LINE_ART", "Crude scribble doodle style."));
+        assertThat(response.groups().get(1).codes())
+                .extracting("code", "optionValue")
+                .containsExactly(tuple("MALE", null));
+    }
+
     private CommonCodeGroup group(String groupCode, String groupName) {
         CommonCodeGroup group = BeanUtils.instantiateClass(CommonCodeGroup.class);
         ReflectionTestUtils.setField(group, "groupCode", groupCode);
