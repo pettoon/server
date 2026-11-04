@@ -1,6 +1,7 @@
 package com.pettoon.backend.domain.notification.service;
 
 import com.pettoon.backend.domain.notification.dto.NotificationSettingResponse;
+import com.pettoon.backend.domain.notification.dto.NotificationSettingUpdateRequest;
 import com.pettoon.backend.domain.notification.entity.NotificationSetting;
 import com.pettoon.backend.domain.notification.repository.NotificationSettingRepository;
 import com.pettoon.backend.domain.user.entity.User;
@@ -24,6 +25,25 @@ public class NotificationSettingService {
         NotificationSetting setting = notificationSettingRepository
                 .findByUser_Id(userId)
                 .orElseGet(() -> createDefaultSettings(userId));
+
+        return NotificationSettingResponse.from(setting);
+    }
+
+    @Transactional
+    public NotificationSettingResponse updateSettings(
+            Long userId,
+            NotificationSettingUpdateRequest request
+    ) {
+
+        NotificationSetting setting = notificationSettingRepository
+                .findByUser_Id(userId)
+                .orElseGet(() -> createDefaultSettings(userId));
+
+        setting.update(
+                request.likeEnabled(),
+                request.commentEnabled(),
+                request.followEnabled()
+        );
 
         return NotificationSettingResponse.from(setting);
     }
