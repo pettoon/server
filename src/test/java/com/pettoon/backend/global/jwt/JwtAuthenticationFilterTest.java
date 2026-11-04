@@ -1,6 +1,7 @@
 
 package com.pettoon.backend.global.jwt;
 
+import com.pettoon.backend.domain.user.repository.UserRepository;
 import com.pettoon.backend.global.exception.CustomException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,6 +22,7 @@ class JwtAuthenticationFilterTest {
     private JwtTokenProvider jwtTokenProvider;
     private HandlerExceptionResolver handlerExceptionResolver;
     private JwtAuthenticationFilter jwtAuthenticationFilter;
+    private UserRepository userRepository;
 
     private HttpServletRequest request;
     private HttpServletResponse response;
@@ -35,10 +37,15 @@ class JwtAuthenticationFilterTest {
         );
 
         handlerExceptionResolver = mock(HandlerExceptionResolver.class);
+        userRepository = mock(UserRepository.class);
+
+        // 테스트에서 1번 사용자가 존재한다고 가정
+        when(userRepository.existsById(1L)).thenReturn(true);
 
         jwtAuthenticationFilter = new JwtAuthenticationFilter(
                 jwtTokenProvider,
-                handlerExceptionResolver
+                handlerExceptionResolver,
+                userRepository
         );
 
         request = mock(HttpServletRequest.class);
@@ -142,6 +149,41 @@ class JwtAuthenticationFilterTest {
         // then
         assertThat(SecurityContextHolder.getContext().getAuthentication())
                 .isNull();
+
+        verify(handlerExceptionResolver).resolveException(
+                eq(request),
+                eq(response),
+                isNull(),
+                isA(CustomException.class)
+        );
+
+        verify(filterChain, never()).doFilter(
+                any(), any()
+        );
+    }
+
+    @Test
+    void 탈퇴한_사용자의_Access_Token은_인증할_수_없다() throws Exception {
+        // given
+        Long userId = 2L;
+        String accessToken = jwtTokenProvider.createAccessToken(userId);
+
+        // DB에 존재하지 않는 사용자
+        when(userRepository.existsById(userId)).thenReturn(false);
+
+        when(request.getHeader("Authorization"))
+                .thenReturn("Bearer " + accessToken);
+
+        // when
+        jwtAuthenticationFilter.doFilterInternal(
+                request, response, filterChain
+        );
+
+        // then
+        assertThat(SecurityContextHolder.getContext().getAuthentication())
+                .isNull();
+
+        verify(userRepository).existsById(userId);
 
         verify(handlerExceptionResolver).resolveException(
                 eq(request),

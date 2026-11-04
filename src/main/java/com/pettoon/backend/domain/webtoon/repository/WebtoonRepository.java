@@ -4,6 +4,7 @@ import com.pettoon.backend.domain.webtoon.entity.Webtoon;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -85,4 +86,10 @@ public interface WebtoonRepository extends JpaRepository<Webtoon, Long> {
     @Query("select count(s) from Story s where s.webtoon.id = :webtoonId")
     long countStoriesByWebtoonId(@Param("webtoonId") Long webtoonId);
 
+    /** 회원탈퇴 시 사용자의 모든 웹툰 조회 */
+    List<Webtoon> findByUser_Id(Long userId);
+
+    @Modifying
+    @Query("DELETE FROM Webtoon w WHERE w.user.id = :userId")
+    int deleteForWithdrawal(@Param("userId") Long userId);
 }

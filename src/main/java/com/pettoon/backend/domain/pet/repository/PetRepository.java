@@ -52,4 +52,6 @@ public interface PetRepository extends JpaRepository<Pet, Long> {
             Pageable pageable
     );
 
+    // 회원탈퇴 시 반려동물 삭제
+    void deleteByUserId(Long userId);
 }

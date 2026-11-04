@@ -5,6 +5,7 @@ import com.pettoon.backend.domain.webtoon.entity.WebtoonGeneration;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -56,4 +57,24 @@ public interface WebtoonGenerationRepository extends JpaRepository<WebtoonGenera
 
     /** 오래 PROCESSING으로 남은 건. 서버가 재시작되어 작업이 사라진 경우다. */
     List<WebtoonGeneration> findByStatusAndCreatedAtBefore(String status, LocalDateTime before);
+
+    /** 회원탈퇴 시 사용자의 모든 웹툰 생성 기록 조회 */
+    List<WebtoonGeneration> findByUser_Id(Long userId);
+
+    @Modifying
+    @Query("DELETE FROM WebtoonGeneration g WHERE g.user.id = :userId")
+    int deleteForWithdrawal(@Param("userId") Long userId);
+
+    // 회원탈퇴 시 삭제 대상 생성 기록을 참조하는 부모 관계 해제
+    @Modifying
+    @Query(value = """
+    UPDATE webtoon_generations
+    SET parent_id = NULL
+    WHERE parent_id IN (
+        SELECT id
+        FROM webtoon_generations
+        WHERE user_id = :userId
+    )
+    """, nativeQuery = true)
+    int unlinkParentsForWithdrawal(@Param("userId") Long userId);
 }

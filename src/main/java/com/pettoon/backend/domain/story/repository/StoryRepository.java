@@ -4,6 +4,7 @@ import com.pettoon.backend.domain.story.entity.Story;
 import com.pettoon.backend.domain.story.entity.StoryVisibility;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -247,5 +248,26 @@ public interface StoryRepository extends JpaRepository<Story, Long> {
             @Param("targetUserId") Long targetUserId,
             @Param("canViewFriends") boolean canViewFriends,
             @Param("publicVisibility") StoryVisibility publicVisibility
+    );
+
+    // 회원탈퇴 시 사용자가 작성한 모든 스토리 조회
+    List<Story> findByUser_Id(Long userId);
+
+    @Modifying
+    @Query("""
+    DELETE FROM Story s
+    WHERE s.user.id = :userId
+    """)
+    int deleteForWithdrawal(@Param("userId") Long userId);
+
+    // 탈퇴자의 웹툰을 참조하는 스토리가 존재하는지 확인
+    @Query("""
+    SELECT COUNT(s)
+    FROM Story s
+    WHERE s.webtoon.user.id = :userId
+      AND s.user.id <> :userId
+    """)
+    long countOtherUsersStoriesOnMyWebtoons(
+            @Param("userId") Long userId
     );
 }
