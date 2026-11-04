@@ -54,16 +54,36 @@ public class Notification extends BaseEntity {
             User actor,
             Story story,
             NotificationType type,
-            String title,
-            String body
+            String commentContent
     ) {
         Notification notification = new Notification();
+
         notification.recipient = recipient;
         notification.actor = actor;
         notification.story = story;
         notification.type = type;
-        notification.title = title;
-        notification.body = body;
+
+        String nickname = actor.getNickname();
+
+        switch (type) {
+            case LIKE -> {
+                notification.title = "새로운 좋아요";
+                notification.body = nickname
+                        + "님이 내 게시글에 좋아요를 눌렀어요.";
+            }
+
+            case COMMENT -> {
+                notification.title = nickname
+                        + "님이 내 게시글에 댓글을 남겼어요";
+                notification.body = commentContent;
+            }
+
+            case FOLLOW -> {
+                notification.title = nickname
+                        + "님이 날 팔로잉했어요";
+                notification.body = null;
+            }
+        }
 
         return notification;
     }
