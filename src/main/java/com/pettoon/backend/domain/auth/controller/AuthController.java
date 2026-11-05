@@ -3,10 +3,12 @@ package com.pettoon.backend.domain.auth.controller;
 
 import com.pettoon.backend.domain.auth.dto.KakaoLoginRequest;
 import com.pettoon.backend.domain.auth.dto.KakaoLoginResponse;
+import com.pettoon.backend.domain.auth.dto.ReviewLoginRequest;
 import com.pettoon.backend.domain.auth.dto.SignupRequest;
 import com.pettoon.backend.domain.auth.dto.TokenReissueRequest;
 import com.pettoon.backend.domain.auth.dto.TokenResponse;
 import com.pettoon.backend.domain.auth.service.AuthService;
+import com.pettoon.backend.domain.auth.service.ReviewLoginService;
 import com.pettoon.backend.global.common.BaseResponse;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -29,6 +31,7 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final AuthService authService;
+    private final ReviewLoginService reviewLoginService;
 
     @Operation(
             summary = "카카오 로그인",
@@ -57,6 +60,22 @@ public class AuthController {
         TokenResponse response = authService.signup(request);
 
         return ResponseEntity.ok(BaseResponse.success(response));
+    }
+
+    @Operation(
+            summary = "검수 계정 로그인",
+            description = "스토어(Google Play) 검수 전용 로그인입니다. 카카오 계정이 없는 검수자가 서버에 설정된 아이디·비밀번호로 "
+                    + "들어오면 검수 전용 사용자의 JWT를 발급합니다. 서버에 설정이 없으면 항상 401(2011)이고, "
+                    + "틀린 시도가 10분에 10번을 넘으면 429(4005)입니다. 일반 사용자는 쓰지 않습니다."
+    )
+    @ApiResponse(responseCode = "200", description = "로그인 성공")
+    @ApiResponse(responseCode = "401", description = "아이디 또는 비밀번호가 틀림, 또는 기능이 꺼져 있음 (2011)")
+    @ApiResponse(responseCode = "429", description = "틀린 시도가 너무 많음 (4005)")
+    @PostMapping("/review-login")
+    public ResponseEntity<BaseResponse<TokenResponse>> reviewLogin(
+            @Valid @RequestBody ReviewLoginRequest request
+    ) {
+        return ResponseEntity.ok(BaseResponse.success(reviewLoginService.login(request)));
     }
 
     @Operation(

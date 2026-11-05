@@ -86,6 +86,7 @@
 | A-5 | `POST /users/me/terms-agreement` | 약관 동의 후 다음 | `ageOver14`, `serviceTerms`, `privacyPolicy` (모두 true) | `termsAgreedAt`, `privacyAgreedAt` | users | 보완. 만 14세 확인을 저장할 컬럼 없음 |
 | A-6 | `PATCH /users/me/nickname` | 닉네임 수정 | `nickname`(최대 50자) | `nickname` | users | 보류. 카카오 닉네임을 쓰기로 해서 이름 입력 폼이 필요 없고, 닉네임을 바꾸는 화면도 디자인에 없음 |
 | A-7 | `POST /auth/signup` | 약관 동의 후 회원가입 (A-5 대체) | 카카오 `accessToken`, `ageAgreed`, `termsAgreed`, `privacyAgreed` (모두 true) | `accessToken`, `refreshToken` | users | **구현됨** (develop, #13). A-1 응답이 신규 회원(코드의 `registered=false`)이면 약관 화면을 거쳐 이 API를 호출. 동의 3종이 모두 true일 때만 가입시키고 아니면 `400`(`REQUIRED_AGREEMENT_MISSING`, 2009). 이미 가입한 카카오 계정이면 `409`(`ALREADY_REGISTERED_USER`, 2010). 토큰 없이 호출하도록 `permitAll`에 `/api/auth/signup` 등록됨 |
+| A-8 | `POST /auth/review-login` | 스토어(Google Play) 검수용 로그인 | `loginId`, `password` | `accessToken`, `refreshToken` | users, pets | **구현됨(2026-11-05)**. 검수자는 카카오 계정이 없어서 서버 환경변수 `REVIEW_LOGIN_ID`, `REVIEW_LOGIN_PASSWORD`와 같은 값을 보내면 검수 전용 사용자(카카오 ID `-1`, 약관 동의 완료, 반려동물 1마리, 처음 로그인할 때 만듦)의 JWT를 발급. 일반 로그인과 같은 토큰이라 재발급·로그아웃도 같음. 환경변수가 없으면 꺼져 있고 어떤 값에도 `401`(`INVALID_REVIEW_LOGIN`, 2011, 틀린 자격과 같은 응답). 틀린 시도가 10분에 10번을 넘으면 `429`(`RATE_LIMITED`, 4005, 서버 메모리 기준, 10분 뒤 풀림). 토큰 없이 호출하도록 `permitAll`에 등록. 앱은 로그인 화면에 검수자용 입구가 필요함. 운영 방법은 [스토어_검수_로그인_안내.md](스토어_검수_로그인_안내.md) |
 
 **비회원 둘러보기 (확정)**: 홈 등에 샘플 이미지를 보여 주고, `만화 생성하기`를 누르면 로그인을 유도합니다. 스토리 피드만 비회원에게 공개하고, 글쓰기·생성 같은 쓰기 동작은 로그인을 유도합니다.
 

@@ -29,6 +29,7 @@ public enum CustomErrorCode {
     TOKEN_MISSING(UNAUTHORIZED, 2008, "인증 토큰이 필요합니다."),
     REQUIRED_AGREEMENT_MISSING(BAD_REQUEST, 2009, "필수 약관에 모두 동의해야 합니다."),
     ALREADY_REGISTERED_USER(CONFLICT, 2010, "이미 가입된 사용자입니다."),
+    INVALID_REVIEW_LOGIN(UNAUTHORIZED, 2011, "아이디 또는 비밀번호가 올바르지 않습니다."),
 
     // Pet/User (3xxx)
     ALREADY_REGISTERED_PET(HttpStatus.CONFLICT, 3001, "이미 등록된 반려동물이 있습니다."),
