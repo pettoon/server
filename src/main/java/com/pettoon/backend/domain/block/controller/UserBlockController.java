@@ -5,6 +5,7 @@ import com.pettoon.backend.domain.block.dto.BlockedUserResponse;
 import com.pettoon.backend.domain.block.service.UserBlockService;
 import com.pettoon.backend.global.common.BaseResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -35,6 +36,12 @@ public class UserBlockController {
     @PostMapping("/{userId}/blocks")
     public ResponseEntity<BaseResponse<Void>> blockUser(
             @AuthenticationPrincipal Long loginUserId,
+
+            @Parameter(
+                    description = "차단할 사용자 ID",
+                    example = "4",
+                    required = true
+            )
             @PathVariable Long userId
     ) {
         userBlockService.blockUser(loginUserId, userId);
@@ -55,6 +62,12 @@ public class UserBlockController {
     @DeleteMapping("/{userId}/blocks")
     public ResponseEntity<BaseResponse<Void>> unblockUser(
             @AuthenticationPrincipal Long loginUserId,
+
+            @Parameter(
+                    description = "차단을 해제할 사용자 ID",
+                    example = "4",
+                    required = true
+            )
             @PathVariable Long userId
     ) {
         userBlockService.unblockUser(loginUserId, userId);
@@ -63,7 +76,6 @@ public class UserBlockController {
                 BaseResponse.success(null)
         );
     }
-
 
     @Operation(
             summary = "차단 사용자 목록 조회",
@@ -83,5 +95,4 @@ public class UserBlockController {
                 )
         );
     }
-
 }
