@@ -1,5 +1,6 @@
 package com.pettoon.backend.global.config;
 
+import com.pettoon.backend.domain.auth.service.ReviewLoginProperties;
 import com.pettoon.backend.domain.webtoon.service.GenerationQuotaProperties;
 import com.pettoon.backend.global.ai.OpenAiProperties;
 import java.time.Clock;
@@ -11,7 +12,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 @Configuration
-@EnableConfigurationProperties({GenerationQuotaProperties.class, OpenAiProperties.class})
+@EnableConfigurationProperties({GenerationQuotaProperties.class, OpenAiProperties.class, ReviewLoginProperties.class})
 public class GenerationConfig {
 
     /** 하루·월 한도와 기록 날짜는 한국 시간 기준이다. 서버(EC2) 시간대와 상관없이 이 시계를 쓴다. */

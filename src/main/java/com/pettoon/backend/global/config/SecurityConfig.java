@@ -39,6 +39,7 @@ public class SecurityConfig {
                                 "/api/auth/kakao",
                                 "/api/auth/signup",
                                 "/api/auth/reissue",
+                                "/api/auth/review-login",
                                 "/health",
                                 "/swagger-ui/**",
                                 "/swagger-ui.html",
