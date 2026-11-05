@@ -3,6 +3,7 @@ package com.pettoon.backend.domain.user.service;
 
 import com.pettoon.backend.domain.album.repository.AlbumRepository;
 import com.pettoon.backend.domain.album.repository.AlbumWebtoonRepository;
+import com.pettoon.backend.domain.block.repository.UserBlockRepository;
 import com.pettoon.backend.domain.follow.repository.FollowRepository;
 import com.pettoon.backend.domain.notification.repository.FcmTokenRepository;
 import com.pettoon.backend.domain.notification.repository.NotificationRepository;
@@ -10,6 +11,8 @@ import com.pettoon.backend.domain.notification.repository.NotificationSettingRep
 import com.pettoon.backend.domain.pet.repository.PetRepository;
 import com.pettoon.backend.domain.photo.entity.Photo;
 import com.pettoon.backend.domain.photo.repository.PhotoRepository;
+import com.pettoon.backend.domain.report.entity.ReportTargetType;
+import com.pettoon.backend.domain.report.repository.ReportRepository;
 import com.pettoon.backend.domain.story.entity.Story;
 import com.pettoon.backend.domain.story.repository.StoryCommentRepository;
 import com.pettoon.backend.domain.story.repository.StoryLikeRepository;
@@ -64,6 +67,9 @@ public class UserWithdrawalService {
     private final StorageService storageService;
     private final EntityManager entityManager;
 
+    private final UserBlockRepository userBlockRepository;
+    private final ReportRepository reportRepository;
+
     @Transactional
     public void withdraw(Long userId) {
 
@@ -101,6 +107,17 @@ public class UserWithdrawalService {
                         addKey(fileKeys, pet.getProfileImageKey())
                 );
 
+        // 3. 회원 탈퇴 관련 신고 데이터 삭제
+
+        // 탈퇴자가 작성한 신고 + 탈퇴자를 대상으로 한 사용자 신고 삭제
+        reportRepository.deleteUserReportsForWithdrawal(
+                userId,
+                ReportTargetType.USER
+        );
+
+        // 탈퇴자의 스토리 및 삭제 대상 댓글에 대한 신고 삭제
+        reportRepository.deleteContentReportsForWithdrawal(userId);
+
         // 3. 알림 관련 데이터 삭제
         notificationSettingRepository.deleteByUser_Id(userId);
         fcmTokenRepository.deleteByUser_Id(userId);
@@ -124,6 +141,9 @@ public class UserWithdrawalService {
 
         // 7. 팔로우 관계 삭제
         followRepository.deleteForWithdrawal(userId);
+
+        // 차단 관계 삭제 (차단한 경우 + 차단당한 경우)
+        userBlockRepository.deleteByBlocker_IdOrBlocked_Id(userId, userId);
 
         // 앨범과 웹툰 연결 데이터 삭제
         albumWebtoonRepository.deleteForWithdrawal(userId);
