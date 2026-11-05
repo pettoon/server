@@ -2,6 +2,7 @@
 package com.pettoon.backend.domain.block.repository;
 
 import com.pettoon.backend.domain.block.entity.UserBlock;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
@@ -22,6 +23,7 @@ public interface UserBlockRepository extends JpaRepository<UserBlock, Long> {
     );
 
     // 내가 차단한 사용자 목록
+    @EntityGraph(attributePaths = "blocked")
     List<UserBlock> findByBlocker_IdOrderByCreatedAtDesc(
             Long blockerId
     );

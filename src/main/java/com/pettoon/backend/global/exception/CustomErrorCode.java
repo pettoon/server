@@ -73,7 +73,16 @@ public enum CustomErrorCode {
     STORY_COMMENT_NOT_FOUND(NOT_FOUND, 6006, "댓글을 찾을 수 없습니다."),
     STORY_COMMENT_STORY_MISMATCH(BAD_REQUEST, 6007, "해당 스토리에 속한 댓글이 아닙니다."),
     STORY_COMMENT_REPLY_NOT_ALLOWED(BAD_REQUEST, 6008, "대댓글에는 답글을 등록할 수 없습니다."),
-    STORY_COMMENT_CONTENT_INVALID(BAD_REQUEST, 6009, "댓글 내용이 올바르지 않습니다.");
+    STORY_COMMENT_CONTENT_INVALID(BAD_REQUEST, 6009, "댓글 내용이 올바르지 않습니다."),
+
+    // Block / Report (7xxx)
+    CANNOT_BLOCK_SELF(BAD_REQUEST, 7001, "자기 자신을 차단할 수 없습니다."),
+    ALREADY_BLOCKED(CONFLICT, 7002, "이미 차단한 사용자입니다."),
+    USER_BLOCKED(FORBIDDEN, 7003, "차단 관계에 있는 사용자입니다."),
+    ALREADY_REPORTED(CONFLICT, 7004, "이미 신고한 대상입니다."),
+    INVALID_REPORT_REASON(BAD_REQUEST, 7005, "신고 사유가 올바르지 않습니다."),
+    REPORT_DESCRIPTION_REQUIRED(BAD_REQUEST, 7006, "기타 신고 사유를 입력해주세요."),
+    CANNOT_REPORT_SELF(BAD_REQUEST, 7007, "자기 자신을 신고할 수 없습니다.");
 
     private final HttpStatus httpStatus;
     private final int code;
