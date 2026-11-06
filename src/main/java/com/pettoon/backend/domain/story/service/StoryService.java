@@ -598,6 +598,20 @@ public class StoryService {
                         CustomErrorCode.STORY_NOT_FOUND
                 ));
 
+        // 차단 관계 사용자 간 댓글 작성 제한
+        Long storyAuthorId = story.getUser().getId();
+
+        if (!userId.equals(storyAuthorId)
+                && userBlockRepository
+                .existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
+                        userId,
+                        storyAuthorId,
+                        storyAuthorId,
+                        userId
+                )) {
+            throw new CustomException(CustomErrorCode.STORY_NOT_FOUND);
+        }
+
         // 2. 로그인 사용자 조회
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new CustomException(
@@ -648,6 +662,22 @@ public class StoryService {
             if (!parentComment.getStory().getId().equals(storyId)) {
                 throw new CustomException(
                         CustomErrorCode.STORY_COMMENT_STORY_MISMATCH
+                );
+            }
+
+            // 차단 관계인 사용자의 댓글에는 대댓글 작성 불가
+            Long parentAuthorId = parentComment.getUser().getId();
+
+            if (!userId.equals(parentAuthorId)
+                    && userBlockRepository
+                    .existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
+                            userId,
+                            parentAuthorId,
+                            parentAuthorId,
+                            userId
+                    )) {
+                throw new CustomException(
+                        CustomErrorCode.STORY_COMMENT_NOT_FOUND
                 );
             }
 
