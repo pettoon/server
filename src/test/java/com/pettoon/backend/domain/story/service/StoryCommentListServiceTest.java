@@ -53,7 +53,9 @@ class StoryCommentListServiceTest {
         givenStoryExists();
 
         when(storyCommentRepository.findRootCommentsFirst(
-                eq(STORY_ID), any(Pageable.class)
+                eq(STORY_ID),
+                eq(USER_ID),
+                any(Pageable.class)
         )).thenReturn(List.of());
 
         StoryCommentListResponse response =
@@ -64,7 +66,7 @@ class StoryCommentListServiceTest {
         assertThat(response.nextCursor()).isNull();
 
         verify(storyCommentRepository, never())
-                .findRepliesByParentIds(anyList());
+                .findRepliesByParentIds(anyList(), anyLong());
     }
 
     @Test
@@ -74,11 +76,15 @@ class StoryCommentListServiceTest {
         StoryComment comment = mockComment(12L, 1L, "첫 번째 댓글", null);
 
         when(storyCommentRepository.findRootCommentsFirst(
-                eq(STORY_ID), any(Pageable.class)
+                eq(STORY_ID),
+                eq(USER_ID),
+                any(Pageable.class)
         )).thenReturn(List.of(comment));
 
-        when(storyCommentRepository.findRepliesByParentIds(List.of(12L)))
-                .thenReturn(List.of());
+        when(storyCommentRepository.findRepliesByParentIds(
+                List.of(12L),
+                USER_ID
+        )).thenReturn(List.of());
 
         givenPets(1L);
 
@@ -101,12 +107,15 @@ class StoryCommentListServiceTest {
         StoryComment reply = mockComment(14L, 2L, "대댓글", root);
 
         when(storyCommentRepository.findRootCommentsFirst(
-                eq(STORY_ID), any(Pageable.class)
+                eq(STORY_ID),
+                eq(USER_ID),
+                any(Pageable.class)
         )).thenReturn(List.of(root));
 
-        when(storyCommentRepository.findRepliesByParentIds(List.of(13L)))
-                .thenReturn(List.of(reply));
-
+        when(storyCommentRepository.findRepliesByParentIds(
+                List.of(13L),
+                USER_ID
+        )).thenReturn(List.of(reply));
         givenPets(1L, 2L);
 
         StoryCommentListResponse response =
@@ -132,11 +141,15 @@ class StoryCommentListServiceTest {
         StoryComment second = mock(StoryComment.class);
 
         when(storyCommentRepository.findRootCommentsFirst(
-                eq(STORY_ID), any(Pageable.class)
+                eq(STORY_ID),
+                eq(USER_ID),
+                any(Pageable.class)
         )).thenReturn(List.of(first, second));
 
-        when(storyCommentRepository.findRepliesByParentIds(List.of(12L)))
-                .thenReturn(List.of());
+        when(storyCommentRepository.findRepliesByParentIds(
+                List.of(12L),
+                USER_ID
+        )).thenReturn(List.of());
 
         givenPets(1L);
 
@@ -164,17 +177,25 @@ class StoryCommentListServiceTest {
                 .thenReturn(LocalDateTime.of(2026, 10, 30, 12, 0));
         when(cursorComment.getId()).thenReturn(12L);
 
+        User cursorAuthor = mock(User.class);
+
+        when(cursorComment.getUser()).thenReturn(cursorAuthor);
+        when(cursorAuthor.getId()).thenReturn(USER_ID);
+
         StoryComment next = mockComment(13L, 1L, "다음 댓글", null);
 
         when(storyCommentRepository.findRootCommentsNext(
                 eq(STORY_ID),
+                eq(USER_ID),
                 any(LocalDateTime.class),
                 eq(12L),
                 any(Pageable.class)
         )).thenReturn(List.of(next));
 
-        when(storyCommentRepository.findRepliesByParentIds(List.of(13L)))
-                .thenReturn(List.of());
+        when(storyCommentRepository.findRepliesByParentIds(
+                List.of(13L),
+                USER_ID
+        )).thenReturn(List.of());
 
         givenPets(1L);
 
