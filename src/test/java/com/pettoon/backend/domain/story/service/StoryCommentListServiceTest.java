@@ -1,6 +1,7 @@
 
 package com.pettoon.backend.domain.story.service;
 
+import com.pettoon.backend.domain.block.repository.UserBlockRepository;
 import com.pettoon.backend.domain.pet.entity.Pet;
 import com.pettoon.backend.domain.pet.repository.PetRepository;
 import com.pettoon.backend.domain.story.dto.StoryCommentListResponse;
@@ -41,6 +42,7 @@ class StoryCommentListServiceTest {
     @Mock private UserRepository userRepository;
     @Mock private PetRepository petRepository;
     @Mock private StorageService storageService;
+    @Mock private UserBlockRepository userBlockRepository;
 
     @InjectMocks
     private StoryService storyService;
@@ -163,49 +165,73 @@ class StoryCommentListServiceTest {
 
     @Test
     void 커서로_다음_페이지를_조회한다() {
+        // given
         givenStoryExists();
 
         Story cursorStory = mock(Story.class);
         StoryComment cursorComment = mock(StoryComment.class);
+        User cursorAuthor = mock(User.class);
+
+        LocalDateTime cursorCreatedAt =
+                LocalDateTime.of(2026, 10, 30, 12, 0);
 
         when(storyCommentRepository.findById(12L))
                 .thenReturn(Optional.of(cursorComment));
 
-        when(cursorComment.getStory()).thenReturn(cursorStory);
-        when(cursorStory.getId()).thenReturn(STORY_ID);
+        when(cursorComment.getStory())
+                .thenReturn(cursorStory);
+
+        when(cursorStory.getId())
+                .thenReturn(STORY_ID);
+
+        when(cursorComment.getUser())
+                .thenReturn(cursorAuthor);
+
+        when(cursorAuthor.getId())
+                .thenReturn(USER_ID);
+
         when(cursorComment.getCreatedAt())
-                .thenReturn(LocalDateTime.of(2026, 10, 30, 12, 0));
+                .thenReturn(cursorCreatedAt);
+
         when(cursorComment.getId()).thenReturn(12L);
 
-        User cursorAuthor = mock(User.class);
-
-        when(cursorComment.getUser()).thenReturn(cursorAuthor);
-        when(cursorAuthor.getId()).thenReturn(USER_ID);
-
-        StoryComment next = mockComment(13L, 1L, "다음 댓글", null);
+        StoryComment next =
+                mockComment(13L, 1L, "다음 댓글", null);
 
         when(storyCommentRepository.findRootCommentsNext(
                 eq(STORY_ID),
                 eq(USER_ID),
-                any(LocalDateTime.class),
+                eq(cursorCreatedAt),
                 eq(12L),
                 any(Pageable.class)
         )).thenReturn(List.of(next));
 
         when(storyCommentRepository.findRepliesByParentIds(
-                List.of(13L),
-                USER_ID
+                eq(List.of(13L)),
+                eq(USER_ID)
         )).thenReturn(List.of());
 
         givenPets(1L);
 
+        // when
         StoryCommentListResponse response =
                 storyService.getComments(USER_ID, STORY_ID, 12L, 1);
 
+        // then
         assertThat(response.comments()).hasSize(1);
-        assertThat(response.comments().get(0).commentId()).isEqualTo(13L);
+        assertThat(response.comments().get(0).commentId())
+                .isEqualTo(13L);
+
         assertThat(response.hasNext()).isFalse();
         assertThat(response.nextCursor()).isNull();
+
+        verify(storyCommentRepository).findRootCommentsNext(
+                eq(STORY_ID),
+                eq(USER_ID),
+                eq(cursorCreatedAt),
+                eq(12L),
+                any(Pageable.class)
+        );
     }
 
     @Test

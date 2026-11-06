@@ -7,6 +7,7 @@ import com.pettoon.backend.domain.story.dto.*;
 import com.pettoon.backend.domain.story.entity.Story;
 import com.pettoon.backend.domain.story.entity.StoryLike;
 import com.pettoon.backend.domain.story.entity.StoryVisibility;
+import com.pettoon.backend.domain.story.repository.StoryCommentRepository;
 import com.pettoon.backend.domain.story.repository.StoryLikeRepository;
 import com.pettoon.backend.domain.story.repository.StoryRepository;
 import com.pettoon.backend.domain.user.entity.User;
@@ -56,6 +57,9 @@ class StoryServiceTest {
 
     @Mock
     private UserBlockRepository userBlockRepository;
+
+    @Mock
+    private StoryCommentRepository storyCommentRepository;
 
     @InjectMocks
     private StoryService storyService;
@@ -985,7 +989,13 @@ class StoryServiceTest {
         Webtoon webtoon = mock(Webtoon.class);
         WebtoonGeneration generation = mock(WebtoonGeneration.class);
         Pet pet = mock(Pet.class);
+        User author = mock(User.class);
 
+        // 스토리 작성자
+        when(story.getUser()).thenReturn(author);
+        when(author.getId()).thenReturn(2L);
+
+        // 스토리 정보
         when(story.getId()).thenReturn(storyId);
         when(story.getWebtoon()).thenReturn(webtoon);
         when(story.getContent()).thenReturn("오늘 산책했어요!");
@@ -993,16 +1003,15 @@ class StoryServiceTest {
                 LocalDateTime.of(2026, 10, 30, 15, 0)
         );
 
+        // 웹툰 정보
         when(webtoon.getImageUrl()).thenReturn("webtoon-key");
         when(webtoon.getGeneration()).thenReturn(generation);
 
+        // 반려동물 정보
         when(generation.getPet()).thenReturn(pet);
 
         when(pet.getId()).thenReturn(2L);
         when(pet.getName()).thenReturn("콩이");
-
-        // 프로필 이미지가 없는 경우
-        // getProfileImageKey()는 Mockito 기본값 null 반환
 
         return story;
     }
