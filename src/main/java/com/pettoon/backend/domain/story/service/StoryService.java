@@ -1,5 +1,6 @@
 package com.pettoon.backend.domain.story.service;
 
+import com.pettoon.backend.domain.block.repository.UserBlockRepository;
 import com.pettoon.backend.domain.pet.entity.Pet;
 import com.pettoon.backend.domain.pet.repository.PetRepository;
 import com.pettoon.backend.domain.story.dto.*;
@@ -41,6 +42,7 @@ public class StoryService {
     private final StoryLikeRepository storyLikeRepository;
     private final StoryCommentRepository storyCommentRepository;
     private final PetRepository petRepository;
+    private final UserBlockRepository userBlockRepository;
 
     @Transactional
     public StoryCreateResponse createStory(
@@ -341,6 +343,19 @@ public class StoryService {
                 throw new CustomException(CustomErrorCode.STORY_NOT_FOUND);
             }
 
+            // 차단 관계인 사용자의 스토리는 커서로 사용할 수 없음
+            Long storyUserId = cursorStory.getUser().getId();
+
+            if (userBlockRepository
+                    .existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
+                            userId,
+                            storyUserId,
+                            storyUserId,
+                            userId
+                    )) {
+                throw new CustomException(CustomErrorCode.STORY_NOT_FOUND);
+            }
+
             cursorCreatedAt = cursorStory.getCreatedAt();
         }
 
@@ -352,11 +367,13 @@ public class StoryService {
         // 5. 커서 유무에 따라 전체 공개 스토리 조회
         if (cursor == null) {
             stories = storyRepository.findPublicStoriesFirst(
+                    userId,
                     StoryVisibility.PUBLIC,
                     pageable
             );
         } else {
             stories = storyRepository.findPublicStoriesNext(
+                    userId,
                     StoryVisibility.PUBLIC,
                     cursorCreatedAt,
                     cursor,
