@@ -718,6 +718,7 @@ public class StoryService {
         if (cursor == null) {
             rootComments = storyCommentRepository.findRootCommentsFirst(
                     storyId,
+                    userId,
                     PageRequest.of(0, pageSize + 1)
             );
         } else {
@@ -741,8 +742,24 @@ public class StoryService {
                 throw new CustomException(CustomErrorCode.INVALID_INPUT);
             }
 
+            // 차단 관계인 사용자의 댓글은 커서로 사용할 수 없음
+            Long commentAuthorId = cursorComment.getUser().getId();
+
+            if (userBlockRepository
+                    .existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
+                            userId,
+                            commentAuthorId,
+                            commentAuthorId,
+                            userId
+                    )) {
+                throw new CustomException(
+                        CustomErrorCode.STORY_COMMENT_NOT_FOUND
+                );
+            }
+
             rootComments = storyCommentRepository.findRootCommentsNext(
                     storyId,
+                    userId,
                     cursorComment.getCreatedAt(),
                     cursorComment.getId(),
                     PageRequest.of(0, pageSize + 1)
@@ -771,7 +788,10 @@ public class StoryService {
 
         // 6. 대댓글 일괄 조회
         List<StoryComment> replies =
-                storyCommentRepository.findRepliesByParentIds(parentIds);
+                storyCommentRepository.findRepliesByParentIds(
+                        parentIds,
+                        userId
+                );
 
         // 7. 댓글 작성자 ID 수집
         List<Long> userIds = new ArrayList<>();
