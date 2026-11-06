@@ -83,7 +83,8 @@ public enum CustomErrorCode {
     ALREADY_REPORTED(CONFLICT, 7004, "이미 신고한 대상입니다."),
     INVALID_REPORT_REASON(BAD_REQUEST, 7005, "신고 사유가 올바르지 않습니다."),
     REPORT_DESCRIPTION_REQUIRED(BAD_REQUEST, 7006, "기타 신고 사유를 입력해주세요."),
-    CANNOT_REPORT_SELF(BAD_REQUEST, 7007, "자기 자신을 신고할 수 없습니다.");
+    CANNOT_REPORT_SELF(BAD_REQUEST, 7007, "자기 자신을 신고할 수 없습니다."),
+    CANNOT_FOLLOW_BLOCKED_USER(HttpStatus.FORBIDDEN, 7008, "차단 관계인 사용자는 팔로우할 수 없습니다.");
 
     private final HttpStatus httpStatus;
     private final int code;

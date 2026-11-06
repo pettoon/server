@@ -1,11 +1,13 @@
 
 package com.pettoon.backend.domain.story.service;
 
+import com.pettoon.backend.domain.block.repository.UserBlockRepository;
 import com.pettoon.backend.domain.pet.entity.Pet;
 import com.pettoon.backend.domain.story.dto.*;
 import com.pettoon.backend.domain.story.entity.Story;
 import com.pettoon.backend.domain.story.entity.StoryLike;
 import com.pettoon.backend.domain.story.entity.StoryVisibility;
+import com.pettoon.backend.domain.story.repository.StoryCommentRepository;
 import com.pettoon.backend.domain.story.repository.StoryLikeRepository;
 import com.pettoon.backend.domain.story.repository.StoryRepository;
 import com.pettoon.backend.domain.user.entity.User;
@@ -52,6 +54,12 @@ class StoryServiceTest {
 
     @Mock
     private StoryLikeRepository storyLikeRepository;
+
+    @Mock
+    private UserBlockRepository userBlockRepository;
+
+    @Mock
+    private StoryCommentRepository storyCommentRepository;
 
     @InjectMocks
     private StoryService storyService;
@@ -439,6 +447,9 @@ class StoryServiceTest {
         Long storyId = 12L;
         Story story = mock(Story.class);
 
+        when(story.getUser()).thenReturn(user);
+        when(user.getId()).thenReturn(userId);
+
         when(storyRepository.findById(storyId))
                 .thenReturn(Optional.of(story));
 
@@ -468,6 +479,9 @@ class StoryServiceTest {
         // given
         Long storyId = 12L;
         Story story = mock(Story.class);
+
+        when(story.getUser()).thenReturn(user);
+        when(user.getId()).thenReturn(userId);
 
         when(storyRepository.findById(storyId))
                 .thenReturn(Optional.of(story));
@@ -763,6 +777,7 @@ class StoryServiceTest {
         Story story = createPublicListStory(14L);
 
         when(storyRepository.findPublicStoriesFirst(
+                eq(userId),
                 eq(StoryVisibility.PUBLIC),
                 any(PageRequest.class)
         )).thenReturn(List.of(story));
@@ -806,6 +821,7 @@ class StoryServiceTest {
         Story extraStory = mock(Story.class);
 
         when(storyRepository.findPublicStoriesFirst(
+                eq(1L),
                 eq(StoryVisibility.PUBLIC),
                 any(PageRequest.class)
         )).thenReturn(List.of(firstStory, extraStory));
@@ -824,6 +840,7 @@ class StoryServiceTest {
         assertThat(response.nextCursor()).isEqualTo(14L);
 
         verify(storyRepository).findPublicStoriesFirst(
+                eq(1L),
                 eq(StoryVisibility.PUBLIC),
                 argThat(pageable -> pageable.getPageSize() == 2)
         );
@@ -838,6 +855,12 @@ class StoryServiceTest {
                 LocalDateTime.of(2026, 10, 30, 15, 0);
 
         Story cursorStory = mock(Story.class);
+
+        User cursorAuthor = mock(User.class);
+
+        when(cursorStory.getUser()).thenReturn(cursorAuthor);
+        when(cursorAuthor.getId()).thenReturn(2L);
+
         Story nextStory = createPublicListStory(13L);
 
         when(storyRepository.findById(cursor))
@@ -850,6 +873,7 @@ class StoryServiceTest {
                 .thenReturn(cursorCreatedAt);
 
         when(storyRepository.findPublicStoriesNext(
+                eq(userId),
                 eq(StoryVisibility.PUBLIC),
                 eq(cursorCreatedAt),
                 eq(cursor),
@@ -870,6 +894,7 @@ class StoryServiceTest {
         assertThat(response.nextCursor()).isNull();
 
         verify(storyRepository).findPublicStoriesNext(
+                eq(userId),
                 eq(StoryVisibility.PUBLIC),
                 eq(cursorCreatedAt),
                 eq(cursor),
@@ -881,6 +906,7 @@ class StoryServiceTest {
     void 전체_스토리_조회는_PUBLIC_스토리만_요청한다() {
         // given
         when(storyRepository.findPublicStoriesFirst(
+                eq(1L),
                 eq(StoryVisibility.PUBLIC),
                 any(PageRequest.class)
         )).thenReturn(List.of());
@@ -893,6 +919,7 @@ class StoryServiceTest {
         assertThat(response.stories()).isEmpty();
 
         verify(storyRepository).findPublicStoriesFirst(
+                eq(1L),
                 eq(StoryVisibility.PUBLIC),
                 any(PageRequest.class)
         );
@@ -948,7 +975,11 @@ class StoryServiceTest {
         ).isInstanceOf(CustomException.class);
 
         verify(storyRepository, never()).findPublicStoriesNext(
-                any(), any(), any(), any()
+                anyLong(),
+                any(),
+                any(),
+                any(),
+                any()
         );
     }
 
@@ -958,7 +989,13 @@ class StoryServiceTest {
         Webtoon webtoon = mock(Webtoon.class);
         WebtoonGeneration generation = mock(WebtoonGeneration.class);
         Pet pet = mock(Pet.class);
+        User author = mock(User.class);
 
+        // 스토리 작성자
+        when(story.getUser()).thenReturn(author);
+        when(author.getId()).thenReturn(2L);
+
+        // 스토리 정보
         when(story.getId()).thenReturn(storyId);
         when(story.getWebtoon()).thenReturn(webtoon);
         when(story.getContent()).thenReturn("오늘 산책했어요!");
@@ -966,16 +1003,15 @@ class StoryServiceTest {
                 LocalDateTime.of(2026, 10, 30, 15, 0)
         );
 
+        // 웹툰 정보
         when(webtoon.getImageUrl()).thenReturn("webtoon-key");
         when(webtoon.getGeneration()).thenReturn(generation);
 
+        // 반려동물 정보
         when(generation.getPet()).thenReturn(pet);
 
         when(pet.getId()).thenReturn(2L);
         when(pet.getName()).thenReturn("콩이");
-
-        // 프로필 이미지가 없는 경우
-        // getProfileImageKey()는 Mockito 기본값 null 반환
 
         return story;
     }

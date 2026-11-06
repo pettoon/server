@@ -75,34 +75,52 @@ public interface StoryRepository extends JpaRepository<Story, Long> {
 
     // 전체 공개 스토리 - 첫 페이지
     @Query("""
-        SELECT s
-        FROM Story s
-        JOIN FETCH s.webtoon w
-        JOIN FETCH w.generation g
-        JOIN FETCH g.pet
-        WHERE s.visibility = :visibility
-        ORDER BY s.createdAt DESC, s.id DESC
-        """)
+    SELECT s
+    FROM Story s
+    JOIN FETCH s.webtoon w
+    JOIN FETCH w.generation g
+    JOIN FETCH g.pet
+    WHERE s.visibility = :visibility
+      AND NOT EXISTS (
+          SELECT ub.id
+          FROM UserBlock ub
+          WHERE (ub.blocker.id = :userId
+                 AND ub.blocked.id = s.user.id)
+             OR (ub.blocker.id = s.user.id
+                 AND ub.blocked.id = :userId)
+      )
+    ORDER BY s.createdAt DESC, s.id DESC
+    """)
     List<Story> findPublicStoriesFirst(
+            @Param("userId") Long userId,
             @Param("visibility") StoryVisibility visibility,
             Pageable pageable
     );
 
     // 전체 공개 스토리 - 다음 페이지
     @Query("""
-        SELECT s
-        FROM Story s
-        JOIN FETCH s.webtoon w
-        JOIN FETCH w.generation g
-        JOIN FETCH g.pet
-        WHERE s.visibility = :visibility
-          AND (
-              s.createdAt < :cursorCreatedAt
-              OR (s.createdAt = :cursorCreatedAt AND s.id < :cursorId)
-          )
-        ORDER BY s.createdAt DESC, s.id DESC
-        """)
+    SELECT s
+    FROM Story s
+    JOIN FETCH s.webtoon w
+    JOIN FETCH w.generation g
+    JOIN FETCH g.pet
+    WHERE s.visibility = :visibility
+      AND NOT EXISTS (
+          SELECT ub.id
+          FROM UserBlock ub
+          WHERE (ub.blocker.id = :userId
+                 AND ub.blocked.id = s.user.id)
+             OR (ub.blocker.id = s.user.id
+                 AND ub.blocked.id = :userId)
+      )
+      AND (
+          s.createdAt < :cursorCreatedAt
+          OR (s.createdAt = :cursorCreatedAt AND s.id < :cursorId)
+      )
+    ORDER BY s.createdAt DESC, s.id DESC
+    """)
     List<Story> findPublicStoriesNext(
+            @Param("userId") Long userId,
             @Param("visibility") StoryVisibility visibility,
             @Param("cursorCreatedAt") LocalDateTime cursorCreatedAt,
             @Param("cursorId") Long cursorId,
@@ -129,6 +147,14 @@ public interface StoryRepository extends JpaRepository<Story, Long> {
           FROM Follow f
           WHERE f.follower.id = s.user.id
             AND f.following.id = :userId
+      )
+      AND NOT EXISTS (
+          SELECT ub.id
+          FROM UserBlock ub
+          WHERE (ub.blocker.id = :userId
+                 AND ub.blocked.id = s.user.id)
+             OR (ub.blocker.id = s.user.id
+                 AND ub.blocked.id = :userId)
       )
     ORDER BY s.createdAt DESC, s.id DESC
     """)
@@ -159,6 +185,14 @@ public interface StoryRepository extends JpaRepository<Story, Long> {
           WHERE f.follower.id = s.user.id
             AND f.following.id = :userId
       )
+      AND NOT EXISTS (
+          SELECT ub.id
+          FROM UserBlock ub
+          WHERE (ub.blocker.id = :userId
+                 AND ub.blocked.id = s.user.id)
+             OR (ub.blocker.id = s.user.id
+                 AND ub.blocked.id = :userId)
+      )
       AND (
           s.createdAt < :cursorCreatedAt
           OR (s.createdAt = :cursorCreatedAt AND s.id < :cursorId)
@@ -175,24 +209,32 @@ public interface StoryRepository extends JpaRepository<Story, Long> {
 
     // 친구 스토리 커서 접근 권한 확인
     @Query("""
-        SELECT CASE WHEN COUNT(s) > 0 THEN true ELSE false END
-        FROM Story s
-        WHERE s.id = :storyId
-          AND s.visibility = :visibility
-          AND s.user.id <> :userId
-          AND EXISTS (
-              SELECT f.id
-              FROM Follow f
-              WHERE f.follower.id = :userId
-                AND f.following.id = s.user.id
-          )
-          AND EXISTS (
-              SELECT f.id
-              FROM Follow f
-              WHERE f.follower.id = s.user.id
-                AND f.following.id = :userId
-          )
-        """)
+    SELECT CASE WHEN COUNT(s) > 0 THEN true ELSE false END
+    FROM Story s
+    WHERE s.id = :storyId
+      AND s.visibility = :visibility
+      AND s.user.id <> :userId
+      AND EXISTS (
+          SELECT f.id
+          FROM Follow f
+          WHERE f.follower.id = :userId
+            AND f.following.id = s.user.id
+      )
+      AND EXISTS (
+          SELECT f.id
+          FROM Follow f
+          WHERE f.follower.id = s.user.id
+            AND f.following.id = :userId
+      )
+      AND NOT EXISTS (
+          SELECT ub.id
+          FROM UserBlock ub
+          WHERE (ub.blocker.id = :userId
+                 AND ub.blocked.id = s.user.id)
+             OR (ub.blocker.id = s.user.id
+                 AND ub.blocked.id = :userId)
+      )
+    """)
     boolean existsAccessibleFriendStory(
             @Param("userId") Long userId,
             @Param("storyId") Long storyId,

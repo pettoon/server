@@ -13,6 +13,16 @@ import java.time.LocalDateTime;
 @Entity
 @Table(
         name = "reports",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uk_reports_reporter_target",
+                        columnNames = {
+                                "reporter_id",
+                                "target_type",
+                                "target_id"
+                        }
+                )
+        },
         indexes = {
                 @Index(
                         name = "idx_reports_status_created",

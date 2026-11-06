@@ -1,5 +1,6 @@
 package com.pettoon.backend.domain.story.service;
 
+import com.pettoon.backend.domain.block.repository.UserBlockRepository;
 import com.pettoon.backend.domain.pet.entity.Pet;
 import com.pettoon.backend.domain.pet.repository.PetRepository;
 import com.pettoon.backend.domain.story.dto.*;
@@ -41,6 +42,7 @@ public class StoryService {
     private final StoryLikeRepository storyLikeRepository;
     private final StoryCommentRepository storyCommentRepository;
     private final PetRepository petRepository;
+    private final UserBlockRepository userBlockRepository;
 
     @Transactional
     public StoryCreateResponse createStory(
@@ -162,6 +164,20 @@ public class StoryService {
                 .orElseThrow(() -> new CustomException(
                         CustomErrorCode.STORY_NOT_FOUND
                 ));
+
+        // 차단 관계 사용자 간 좋아요 등록 제한
+        Long storyAuthorId = story.getUser().getId();
+
+        if (!userId.equals(storyAuthorId)
+                && userBlockRepository
+                .existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
+                        userId,
+                        storyAuthorId,
+                        storyAuthorId,
+                        userId
+                )) {
+            throw new CustomException(CustomErrorCode.STORY_NOT_FOUND);
+        }
 
         // 2. 중복 좋아요 확인
         if (storyLikeRepository.existsByStory_IdAndUser_Id(storyId, userId)) {
@@ -341,6 +357,19 @@ public class StoryService {
                 throw new CustomException(CustomErrorCode.STORY_NOT_FOUND);
             }
 
+            // 차단 관계인 사용자의 스토리는 커서로 사용할 수 없음
+            Long storyUserId = cursorStory.getUser().getId();
+
+            if (userBlockRepository
+                    .existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
+                            userId,
+                            storyUserId,
+                            storyUserId,
+                            userId
+                    )) {
+                throw new CustomException(CustomErrorCode.STORY_NOT_FOUND);
+            }
+
             cursorCreatedAt = cursorStory.getCreatedAt();
         }
 
@@ -352,11 +381,13 @@ public class StoryService {
         // 5. 커서 유무에 따라 전체 공개 스토리 조회
         if (cursor == null) {
             stories = storyRepository.findPublicStoriesFirst(
+                    userId,
                     StoryVisibility.PUBLIC,
                     pageable
             );
         } else {
             stories = storyRepository.findPublicStoriesNext(
+                    userId,
                     StoryVisibility.PUBLIC,
                     cursorCreatedAt,
                     cursor,
@@ -581,6 +612,20 @@ public class StoryService {
                         CustomErrorCode.STORY_NOT_FOUND
                 ));
 
+        // 차단 관계 사용자 간 댓글 작성 제한
+        Long storyAuthorId = story.getUser().getId();
+
+        if (!userId.equals(storyAuthorId)
+                && userBlockRepository
+                .existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
+                        userId,
+                        storyAuthorId,
+                        storyAuthorId,
+                        userId
+                )) {
+            throw new CustomException(CustomErrorCode.STORY_NOT_FOUND);
+        }
+
         // 2. 로그인 사용자 조회
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new CustomException(
@@ -631,6 +676,22 @@ public class StoryService {
             if (!parentComment.getStory().getId().equals(storyId)) {
                 throw new CustomException(
                         CustomErrorCode.STORY_COMMENT_STORY_MISMATCH
+                );
+            }
+
+            // 차단 관계인 사용자의 댓글에는 대댓글 작성 불가
+            Long parentAuthorId = parentComment.getUser().getId();
+
+            if (!userId.equals(parentAuthorId)
+                    && userBlockRepository
+                    .existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
+                            userId,
+                            parentAuthorId,
+                            parentAuthorId,
+                            userId
+                    )) {
+                throw new CustomException(
+                        CustomErrorCode.STORY_COMMENT_NOT_FOUND
                 );
             }
 
@@ -701,6 +762,7 @@ public class StoryService {
         if (cursor == null) {
             rootComments = storyCommentRepository.findRootCommentsFirst(
                     storyId,
+                    userId,
                     PageRequest.of(0, pageSize + 1)
             );
         } else {
@@ -724,8 +786,24 @@ public class StoryService {
                 throw new CustomException(CustomErrorCode.INVALID_INPUT);
             }
 
+            // 차단 관계인 사용자의 댓글은 커서로 사용할 수 없음
+            Long commentAuthorId = cursorComment.getUser().getId();
+
+            if (userBlockRepository
+                    .existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
+                            userId,
+                            commentAuthorId,
+                            commentAuthorId,
+                            userId
+                    )) {
+                throw new CustomException(
+                        CustomErrorCode.STORY_COMMENT_NOT_FOUND
+                );
+            }
+
             rootComments = storyCommentRepository.findRootCommentsNext(
                     storyId,
+                    userId,
                     cursorComment.getCreatedAt(),
                     cursorComment.getId(),
                     PageRequest.of(0, pageSize + 1)
@@ -754,7 +832,10 @@ public class StoryService {
 
         // 6. 대댓글 일괄 조회
         List<StoryComment> replies =
-                storyCommentRepository.findRepliesByParentIds(parentIds);
+                storyCommentRepository.findRepliesByParentIds(
+                        parentIds,
+                        userId
+                );
 
         // 7. 댓글 작성자 ID 수집
         List<Long> userIds = new ArrayList<>();

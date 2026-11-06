@@ -1,6 +1,7 @@
 
 package com.pettoon.backend.domain.user.service;
 
+import com.pettoon.backend.domain.block.repository.UserBlockRepository;
 import com.pettoon.backend.domain.follow.repository.FollowRepository;
 import com.pettoon.backend.domain.pet.entity.Pet;
 import com.pettoon.backend.domain.pet.repository.PetRepository;
@@ -35,6 +36,7 @@ public class UserProfileService {
     private final FollowRepository followRepository;
     private final StoryRepository storyRepository;
     private final StorageService storageService;
+    private final UserBlockRepository userBlockRepository;
 
     @Transactional(readOnly = true)
     public UserProfileResponse getUserProfile(
@@ -59,6 +61,18 @@ public class UserProfileService {
                 .orElseThrow(() -> new CustomException(
                         CustomErrorCode.USER_NOT_FOUND
                 ));
+
+        // 차단 관계 사용자 간 프로필 접근 제한
+        if (!loginUserId.equals(targetUserId)
+                && userBlockRepository
+                .existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
+                        loginUserId,
+                        targetUserId,
+                        targetUserId,
+                        loginUserId
+                )) {
+            throw new CustomException(CustomErrorCode.USER_NOT_FOUND);
+        }
 
         // 3. 반려동물 조회
         Pet pet = petRepository.findByUserId(targetUserId)

@@ -13,53 +13,80 @@ import java.util.List;
 
 public interface StoryCommentRepository extends JpaRepository<StoryComment, Long> {
 
-    // 첫 페이지: 일반 댓글 오래된 순 조회
+    // 첫 페이지: 차단 사용자 제외, 일반 댓글 오래된 순 조회
     @Query("""
-            SELECT c
-            FROM StoryComment c
-            JOIN FETCH c.user
-            WHERE c.story.id = :storyId
-              AND c.parentComment IS NULL
-            ORDER BY c.createdAt ASC, c.id ASC
-            """)
+        SELECT c
+        FROM StoryComment c
+        JOIN FETCH c.user
+        WHERE c.story.id = :storyId
+          AND c.parentComment IS NULL
+          AND NOT EXISTS (
+              SELECT ub.id
+              FROM UserBlock ub
+              WHERE (ub.blocker.id = :userId
+                     AND ub.blocked.id = c.user.id)
+                 OR (ub.blocker.id = c.user.id
+                     AND ub.blocked.id = :userId)
+          )
+        ORDER BY c.createdAt ASC, c.id ASC
+        """)
     List<StoryComment> findRootCommentsFirst(
             @Param("storyId") Long storyId,
+            @Param("userId") Long userId,
             Pageable pageable
     );
 
-    // 다음 페이지: 커서 이후 일반 댓글 조회
+    // 다음 페이지: 차단 사용자 제외, 커서 이후 일반 댓글 조회
     @Query("""
-            SELECT c
-            FROM StoryComment c
-            JOIN FETCH c.user
-            WHERE c.story.id = :storyId
-              AND c.parentComment IS NULL
-              AND (
-                  c.createdAt > :cursorCreatedAt
-                  OR (
-                      c.createdAt = :cursorCreatedAt
-                      AND c.id > :cursorId
-                  )
+        SELECT c
+        FROM StoryComment c
+        JOIN FETCH c.user
+        WHERE c.story.id = :storyId
+          AND c.parentComment IS NULL
+          AND NOT EXISTS (
+              SELECT ub.id
+              FROM UserBlock ub
+              WHERE (ub.blocker.id = :userId
+                     AND ub.blocked.id = c.user.id)
+                 OR (ub.blocker.id = c.user.id
+                     AND ub.blocked.id = :userId)
+          )
+          AND (
+              c.createdAt > :cursorCreatedAt
+              OR (
+                  c.createdAt = :cursorCreatedAt
+                  AND c.id > :cursorId
               )
-            ORDER BY c.createdAt ASC, c.id ASC
-            """)
+          )
+        ORDER BY c.createdAt ASC, c.id ASC
+        """)
     List<StoryComment> findRootCommentsNext(
             @Param("storyId") Long storyId,
+            @Param("userId") Long userId,
             @Param("cursorCreatedAt") LocalDateTime cursorCreatedAt,
             @Param("cursorId") Long cursorId,
             Pageable pageable
     );
 
-    // 일반 댓글들의 대댓글 일괄 조회
+    // 일반 댓글들의 대댓글 일괄 조회 - 차단 사용자 제외
     @Query("""
-            SELECT c
-            FROM StoryComment c
-            JOIN FETCH c.user
-            WHERE c.parentComment.id IN :parentIds
-            ORDER BY c.createdAt ASC, c.id ASC
-            """)
+        SELECT c
+        FROM StoryComment c
+        JOIN FETCH c.user
+        WHERE c.parentComment.id IN :parentIds
+          AND NOT EXISTS (
+              SELECT ub.id
+              FROM UserBlock ub
+              WHERE (ub.blocker.id = :userId
+                     AND ub.blocked.id = c.user.id)
+                 OR (ub.blocker.id = c.user.id
+                     AND ub.blocked.id = :userId)
+          )
+        ORDER BY c.createdAt ASC, c.id ASC
+        """)
     List<StoryComment> findRepliesByParentIds(
-            @Param("parentIds") List<Long> parentIds
+            @Param("parentIds") List<Long> parentIds,
+            @Param("userId") Long userId
     );
 
     // 특정 스토리의 전체 댓글 수
