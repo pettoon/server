@@ -23,13 +23,21 @@ public interface PetRepository extends JpaRepository<Pet, Long> {
     // 반려동물 이름 검색 (검색어가 없으면 전체 조회)
 
     @Query("""
-        SELECT p
-        FROM Pet p
-        JOIN FETCH p.user u
-        WHERE u.id <> :userId
-          AND (:cursor IS NULL OR u.id > :cursor)
-        ORDER BY u.id ASC
-        """)
+    SELECT p
+    FROM Pet p
+    JOIN FETCH p.user u
+    WHERE u.id <> :userId
+      AND NOT EXISTS (
+          SELECT ub.id
+          FROM UserBlock ub
+          WHERE (ub.blocker.id = :userId
+                 AND ub.blocked.id = u.id)
+             OR (ub.blocker.id = u.id
+                 AND ub.blocked.id = :userId)
+      )
+      AND (:cursor IS NULL OR u.id > :cursor)
+    ORDER BY u.id ASC
+    """)
     List<Pet> findAllSearchPets(
             @Param("userId") Long userId,
             @Param("cursor") Long cursor,
@@ -37,14 +45,22 @@ public interface PetRepository extends JpaRepository<Pet, Long> {
     );
 
     @Query("""
-        SELECT p
-        FROM Pet p
-        JOIN FETCH p.user u
-        WHERE u.id <> :userId
-          AND LOWER(p.name) LIKE LOWER(CONCAT('%', :nickname, '%'))
-          AND (:cursor IS NULL OR u.id > :cursor)
-        ORDER BY u.id ASC
-        """)
+    SELECT p
+    FROM Pet p
+    JOIN FETCH p.user u
+    WHERE u.id <> :userId
+      AND LOWER(p.name) LIKE LOWER(CONCAT('%', :nickname, '%'))
+      AND NOT EXISTS (
+          SELECT ub.id
+          FROM UserBlock ub
+          WHERE (ub.blocker.id = :userId
+                 AND ub.blocked.id = u.id)
+             OR (ub.blocker.id = u.id
+                 AND ub.blocked.id = :userId)
+      )
+      AND (:cursor IS NULL OR u.id > :cursor)
+    ORDER BY u.id ASC
+    """)
     List<Pet> searchPetsByName(
             @Param("userId") Long userId,
             @Param("nickname") String nickname,
