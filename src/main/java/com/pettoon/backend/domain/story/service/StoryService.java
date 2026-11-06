@@ -165,6 +165,20 @@ public class StoryService {
                         CustomErrorCode.STORY_NOT_FOUND
                 ));
 
+        // 차단 관계 사용자 간 좋아요 등록 제한
+        Long storyAuthorId = story.getUser().getId();
+
+        if (!userId.equals(storyAuthorId)
+                && userBlockRepository
+                .existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
+                        userId,
+                        storyAuthorId,
+                        storyAuthorId,
+                        userId
+                )) {
+            throw new CustomException(CustomErrorCode.STORY_NOT_FOUND);
+        }
+
         // 2. 중복 좋아요 확인
         if (storyLikeRepository.existsByStory_IdAndUser_Id(storyId, userId)) {
             throw new CustomException(
