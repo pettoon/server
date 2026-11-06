@@ -1,6 +1,7 @@
 
 package com.pettoon.backend.domain.follow.service;
 
+import com.pettoon.backend.domain.block.repository.UserBlockRepository;
 import com.pettoon.backend.domain.follow.dto.FollowUserResponse;
 import com.pettoon.backend.domain.follow.dto.FollowerListResponse;
 import com.pettoon.backend.domain.follow.dto.FollowingListResponse;
@@ -35,6 +36,7 @@ public class FollowService {
     private final PetRepository petRepository;
     private final UserRepository userRepository;
     private final StorageService storageService;
+    private final UserBlockRepository userBlockRepository;
 
     // 팔로우
     @Transactional
@@ -52,6 +54,21 @@ public class FollowService {
         if (follower.getId().equals(following.getId())) {
             throw new CustomException(CustomErrorCode.CANNOT_FOLLOW_SELF);
         }
+
+
+        // 차단 관계 사용자 간 팔로우 방지 (양방향 확인)
+        if (userBlockRepository
+                .existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
+                        follower.getId(),
+                        following.getId(),
+                        following.getId(),
+                        follower.getId()
+                )) {
+            throw new CustomException(
+                    CustomErrorCode.CANNOT_FOLLOW_BLOCKED_USER
+            );
+        }
+
 
         // 중복 팔로우 방지
         if (followRepository.existsByFollower_IdAndFollowing_Id(

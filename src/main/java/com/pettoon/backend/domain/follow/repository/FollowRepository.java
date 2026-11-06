@@ -80,4 +80,20 @@ public interface FollowRepository extends JpaRepository<Follow, Long> {
        OR f.following.id = :userId
     """)
     int deleteForWithdrawal(@Param("userId") Long userId);
+
+
+    // 사용자 차단 시 양방향 팔로우 관계 삭제
+    @Modifying
+    @Query("""
+            DELETE FROM Follow f
+            WHERE (f.follower.id = :userId
+                   AND f.following.id = :targetUserId)
+               OR (f.follower.id = :targetUserId
+                   AND f.following.id = :userId)
+            """)
+    int deleteBothDirections(
+            @Param("userId") Long userId,
+            @Param("targetUserId") Long targetUserId
+    );
+
 }
