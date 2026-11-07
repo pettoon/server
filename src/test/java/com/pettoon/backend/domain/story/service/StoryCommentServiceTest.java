@@ -1,6 +1,8 @@
 
 package com.pettoon.backend.domain.story.service;
 
+import com.pettoon.backend.domain.block.repository.UserBlockRepository;
+import com.pettoon.backend.domain.notification.service.NotificationService;
 import com.pettoon.backend.domain.pet.entity.Pet;
 import com.pettoon.backend.domain.pet.repository.PetRepository;
 import com.pettoon.backend.domain.story.dto.StoryCommentCreateRequest;
@@ -16,6 +18,7 @@ import com.pettoon.backend.domain.webtoon.repository.WebtoonRepository;
 import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
 import com.pettoon.backend.global.storage.StorageService;
+import com.pettoon.backend.domain.notification.entity.NotificationType;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -54,15 +57,30 @@ class StoryCommentServiceTest {
     @Mock
     private PetRepository petRepository;
 
+    @Mock
+    private NotificationService notificationService;
+
+    @Mock
+    private UserBlockRepository userBlockRepository;
+
     @InjectMocks
     private StoryService storyService;
+
 
     @Test
     void 일반_댓글을_등록한다() {
         // given
         Story story = mock(Story.class);
         User user = mock(User.class);
+        User storyAuthor = mock(User.class);
         Pet pet = mock(Pet.class);
+
+        // 스토리 작성자: 2번 사용자
+        when(story.getUser()).thenReturn(storyAuthor);
+        when(storyAuthor.getId()).thenReturn(2L);
+
+        // 댓글 작성자: 1번 사용자
+        when(user.getId()).thenReturn(1L);
 
         when(storyRepository.findById(14L))
                 .thenReturn(Optional.of(story));
@@ -74,7 +92,6 @@ class StoryCommentServiceTest {
                 .thenReturn(Optional.of(pet));
 
         when(story.getId()).thenReturn(14L);
-        when(user.getId()).thenReturn(1L);
         when(pet.getName()).thenReturn("콩이");
 
         StoryComment savedComment = createSavedComment(
@@ -104,15 +121,33 @@ class StoryCommentServiceTest {
         assertThat(response.isOwner()).isTrue();
 
         verify(storyCommentRepository).save(any(StoryComment.class));
+
+        // 댓글 알림 생성 검증
+        verify(notificationService).createNotification(
+                storyAuthor,
+                user,
+                story,
+                NotificationType.COMMENT,
+                "강아지 너무 귀여워요!"
+        );
     }
+
 
     @Test
     void 대댓글을_등록한다() {
         // given
         Story story = mock(Story.class);
+        User storyAuthor = mock(User.class);
+
+        when(story.getUser()).thenReturn(storyAuthor);
+        when(storyAuthor.getId()).thenReturn(2L);
         User user = mock(User.class);
         Pet pet = mock(Pet.class);
         StoryComment parentComment = mock(StoryComment.class);
+        User parentCommentAuthor = mock(User.class);
+
+        when(parentComment.getUser()).thenReturn(parentCommentAuthor);
+        when(parentCommentAuthor.getId()).thenReturn(3L);
 
         when(storyRepository.findById(14L))
                 .thenReturn(Optional.of(story));
@@ -159,6 +194,10 @@ class StoryCommentServiceTest {
     void 반려동물_이름과_프로필_이미지를_반환한다() {
         // given
         Story story = mock(Story.class);
+        User storyAuthor = mock(User.class);
+
+        when(story.getUser()).thenReturn(storyAuthor);
+        when(storyAuthor.getId()).thenReturn(2L);
         User user = mock(User.class);
         Pet pet = mock(Pet.class);
 
@@ -216,6 +255,7 @@ class StoryCommentServiceTest {
 
         verify(storyCommentRepository, never())
                 .save(any(StoryComment.class));
+        verifyNoInteractions(notificationService);
     }
 
     @Test
@@ -265,6 +305,10 @@ class StoryCommentServiceTest {
 
         StoryComment parentComment = mock(StoryComment.class);
         StoryComment grandParent = mock(StoryComment.class);
+        User parentCommentAuthor = mock(User.class);
+
+        when(parentComment.getUser()).thenReturn(parentCommentAuthor);
+        when(parentCommentAuthor.getId()).thenReturn(3L);
 
         when(storyCommentRepository.findById(13L))
                 .thenReturn(Optional.of(parentComment));
@@ -309,6 +353,10 @@ class StoryCommentServiceTest {
     @Test
     void 반려동물이_등록되지_않으면_댓글을_작성할_수_없다() {
         Story story = mock(Story.class);
+        User storyAuthor = mock(User.class);
+
+        when(story.getUser()).thenReturn(storyAuthor);
+        when(storyAuthor.getId()).thenReturn(2L);
         User user = mock(User.class);
 
         when(storyRepository.findById(14L))
@@ -333,9 +381,11 @@ class StoryCommentServiceTest {
     // 테스트 헬퍼 메서드
     // ==============================
 
+
     private Story mockStoryUserPet() {
         Story story = mock(Story.class);
         User user = mock(User.class);
+        User storyAuthor = mock(User.class);
         Pet pet = mock(Pet.class);
 
         when(storyRepository.findById(14L))
@@ -347,8 +397,13 @@ class StoryCommentServiceTest {
         when(petRepository.findByUserId(1L))
                 .thenReturn(Optional.of(pet));
 
+        // 스토리 작성자 정보
+        lenient().when(story.getUser()).thenReturn(storyAuthor);
+        lenient().when(storyAuthor.getId()).thenReturn(2L);
+
         return story;
     }
+
 
     private StoryComment createSavedComment(
             Long commentId,
