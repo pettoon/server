@@ -2,6 +2,8 @@
 package com.pettoon.backend.domain.story.service;
 
 import com.pettoon.backend.domain.block.repository.UserBlockRepository;
+import com.pettoon.backend.domain.notification.service.NotificationService;
+import com.pettoon.backend.domain.notification.entity.NotificationType;
 import com.pettoon.backend.domain.pet.entity.Pet;
 import com.pettoon.backend.domain.story.dto.*;
 import com.pettoon.backend.domain.story.entity.Story;
@@ -60,6 +62,9 @@ class StoryServiceTest {
 
     @Mock
     private StoryCommentRepository storyCommentRepository;
+
+    @Mock
+    private NotificationService notificationService;
 
     @InjectMocks
     private StoryService storyService;
@@ -441,14 +446,18 @@ class StoryServiceTest {
         verify(storyRepository, never()).delete(any(Story.class));
     }
 
+
     @Test
     void 스토리_좋아요_등록에_성공한다() {
         // given
         Long storyId = 12L;
-        Story story = mock(Story.class);
 
-        when(story.getUser()).thenReturn(user);
-        when(user.getId()).thenReturn(userId);
+        Story story = mock(Story.class);
+        User storyAuthor = mock(User.class);
+
+        // 스토리 작성자는 2번 사용자
+        when(story.getUser()).thenReturn(storyAuthor);
+        when(storyAuthor.getId()).thenReturn(2L);
 
         when(storyRepository.findById(storyId))
                 .thenReturn(Optional.of(story));
@@ -456,6 +465,7 @@ class StoryServiceTest {
         when(storyLikeRepository.existsByStory_IdAndUser_Id(storyId, userId))
                 .thenReturn(false);
 
+        // 좋아요를 누르는 사용자는 1번 사용자
         when(userRepository.findById(userId))
                 .thenReturn(Optional.of(user));
 
@@ -472,7 +482,17 @@ class StoryServiceTest {
 
         assertThat(savedLike.getStory()).isSameAs(story);
         assertThat(savedLike.getUser()).isSameAs(user);
+
+        // 좋아요 알림 생성 검증
+        verify(notificationService).createNotification(
+                storyAuthor,
+                user,
+                story,
+                NotificationType.LIKE,
+                null
+        );
     }
+
 
     @Test
     void 이미_좋아요를_누른_스토리는_중복_등록할_수_없다() {
@@ -496,6 +516,7 @@ class StoryServiceTest {
 
         verify(storyLikeRepository, never()).save(any(StoryLike.class));
         verifyNoInteractions(userRepository);
+        verifyNoInteractions(notificationService);
     }
 
     @Test
@@ -513,6 +534,7 @@ class StoryServiceTest {
 
         verifyNoInteractions(storyLikeRepository);
         verifyNoInteractions(userRepository);
+        verifyNoInteractions(notificationService);
     }
 
     @Test

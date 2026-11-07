@@ -7,6 +7,8 @@ import com.pettoon.backend.domain.follow.dto.FollowerListResponse;
 import com.pettoon.backend.domain.follow.dto.FollowingListResponse;
 import com.pettoon.backend.domain.follow.entity.Follow;
 import com.pettoon.backend.domain.follow.repository.FollowRepository;
+import com.pettoon.backend.domain.notification.entity.NotificationType;
+import com.pettoon.backend.domain.notification.service.NotificationService;
 import com.pettoon.backend.domain.pet.entity.Pet;
 import com.pettoon.backend.domain.pet.repository.PetRepository;
 import com.pettoon.backend.domain.user.entity.User;
@@ -37,6 +39,7 @@ public class FollowService {
     private final UserRepository userRepository;
     private final StorageService storageService;
     private final UserBlockRepository userBlockRepository;
+    private final NotificationService notificationService;
 
     // 팔로우
     @Transactional
@@ -78,6 +81,15 @@ public class FollowService {
 
         Follow follow = Follow.create(follower, following);
         followRepository.save(follow);
+
+        // 팔로우 알림 생성
+        notificationService.createNotification(
+                following,
+                follower,
+                null,
+                NotificationType.FOLLOW,
+                null
+        );
     }
 
     // 언팔로우

@@ -1,6 +1,8 @@
 package com.pettoon.backend.domain.story.service;
 
 import com.pettoon.backend.domain.block.repository.UserBlockRepository;
+import com.pettoon.backend.domain.notification.entity.NotificationType;
+import com.pettoon.backend.domain.notification.service.NotificationService;
 import com.pettoon.backend.domain.pet.entity.Pet;
 import com.pettoon.backend.domain.pet.repository.PetRepository;
 import com.pettoon.backend.domain.story.dto.*;
@@ -43,6 +45,7 @@ public class StoryService {
     private final StoryCommentRepository storyCommentRepository;
     private final PetRepository petRepository;
     private final UserBlockRepository userBlockRepository;
+    private final NotificationService notificationService;
 
     @Transactional
     public StoryCreateResponse createStory(
@@ -196,6 +199,15 @@ public class StoryService {
         StoryLike storyLike = StoryLike.create(story, user);
 
         storyLikeRepository.save(storyLike);
+
+        // 5. 좋아요 알림 생성
+        notificationService.createNotification(
+                story.getUser(),
+                user,
+                story,
+                NotificationType.LIKE,
+                null
+        );
     }
 
     @Transactional
@@ -714,14 +726,23 @@ public class StoryService {
         // 7. 댓글 저장
         StoryComment savedComment = storyCommentRepository.save(comment);
 
-        // 8. 반려동물 프로필 이미지 URL 변환
+        // 8. 댓글 알림 생성
+        notificationService.createNotification(
+                story.getUser(),
+                user,
+                story,
+                NotificationType.COMMENT,
+                content
+        );
+
+        // 9. 반려동물 프로필 이미지 URL 변환
         String profileImageUrl = pet.getProfileImageKey() == null
                 ? null
                 : storageService.presignGet(
                 pet.getProfileImageKey()
         );
 
-        // 9. 응답 DTO 반환
+        // 10. 응답 DTO 반환
         return new StoryCommentCreateResponse(
                 savedComment.getId(),
                 story.getId(),
