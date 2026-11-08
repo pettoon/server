@@ -1,0 +1,11 @@
+[Unit]
+Description=PETTOON dev auto deploy (check every minute)
+
+[Timer]
+OnBootSec=2min
+# 지난 실행이 끝나고 1분 뒤에 다시 실행한다. (실행이 겹치지 않는다)
+OnUnitInactiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

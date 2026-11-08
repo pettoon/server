@@ -1,0 +1,11 @@
+[Unit]
+Description=PETTOON dev auto deploy (pull the latest release)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/pettoon/deploy.env
+ExecStart=/usr/bin/python3 /usr/local/bin/pettoon-pull-deploy
+# 서비스 재시작과 /health 대기(최대 150초)를 포함해도 넉넉하게
+TimeoutStartSec=600
