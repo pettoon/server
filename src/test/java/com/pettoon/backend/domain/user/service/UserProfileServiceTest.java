@@ -1,6 +1,7 @@
 
 package com.pettoon.backend.domain.user.service;
 
+import com.pettoon.backend.domain.block.repository.UserBlockRepository;
 import com.pettoon.backend.domain.follow.repository.FollowRepository;
 import com.pettoon.backend.domain.pet.entity.Pet;
 import com.pettoon.backend.domain.pet.entity.PetGender;
@@ -36,6 +37,8 @@ class UserProfileServiceTest {
     @Mock FollowRepository followRepository;
     @Mock StoryRepository storyRepository;
     @Mock StorageService storageService;
+    @Mock
+    UserBlockRepository userBlockRepository;
 
     @InjectMocks UserProfileService userProfileService;
 

@@ -5,6 +5,7 @@ import com.pettoon.backend.domain.notification.dto.NotificationResponse;
 import com.pettoon.backend.domain.notification.entity.Notification;
 import com.pettoon.backend.domain.notification.entity.NotificationSetting;
 import com.pettoon.backend.domain.notification.entity.NotificationType;
+import com.pettoon.backend.domain.notification.event.NotificationCreatedEvent;
 import com.pettoon.backend.domain.notification.repository.NotificationRepository;
 import com.pettoon.backend.domain.notification.repository.NotificationSettingRepository;
 import com.pettoon.backend.domain.pet.entity.Pet;
@@ -13,6 +14,7 @@ import com.pettoon.backend.domain.story.entity.Story;
 import com.pettoon.backend.domain.user.entity.User;
 import com.pettoon.backend.global.storage.StorageService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +33,7 @@ public class NotificationService {
     private final PetRepository petRepository;
     private final StorageService storageService;
     private final NotificationSettingRepository notificationSettingRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public NotificationListResponse getNotifications(
             Long userId,
@@ -147,5 +150,14 @@ public class NotificationService {
         );
 
         notificationRepository.save(notification);
+
+        // 알림 생성 이벤트 발행
+        eventPublisher.publishEvent(
+                new NotificationCreatedEvent(
+                        recipient.getId(),
+                        notification.getTitle(),
+                        notification.getBody()
+                )
+        );
     }
 }
