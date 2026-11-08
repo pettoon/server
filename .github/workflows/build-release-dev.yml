@@ -1,0 +1,67 @@
+# develop에 푸시되면 JAR를 빌드해 GitHub Release(dev-<번호>-<커밋>)로 올린다.
+# 개발서버가 이 Release를 가져가서 배포한다. (docs/개발서버_자동배포_설정.md)
+# 이 워크플로는 서버에 접속하지 않고 AWS 자격 증명도 쓰지 않는다.
+name: Build dev release
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# 같은 시각에 푸시가 겹치면 순서대로 처리한다. (진행 중인 빌드를 취소하지 않는다)
+concurrency:
+  group: dev-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      # 테스트는 이 단계에서 돌리지 않는다. (배포 가능 여부는 빌드 성공과 서버의 /health 확인으로 정한다)
+      - name: Build JAR
+        run: |
+          chmod +x gradlew
+          ./gradlew bootJar -x test --no-daemon
+
+      - name: Package
+        run: |
+          mkdir -p out
+          jar_file="$(ls build/libs/*.jar | grep -v -- '-plain.jar' | head -n 1)"
+          cp "$jar_file" out/pettoon-backend.jar
+          (cd out && sha256sum pettoon-backend.jar > pettoon-backend.jar.sha256)
+          ls -l out
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="dev-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}"
+          subject="$(git log -1 --format=%s)"
+          # draft로 만들어 파일을 모두 올린 뒤 공개한다. (서버가 올리는 도중의 Release를 가져가지 않게 함)
+          gh release create "$tag" out/pettoon-backend.jar out/pettoon-backend.jar.sha256 \
+            --draft --prerelease --target "$GITHUB_SHA" \
+            --title "$tag" \
+            --notes "develop ${GITHUB_SHA::7}: ${subject}"
+          gh release edit "$tag" --draft=false
+
+      - name: Delete old dev releases (keep latest 10)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --limit 100 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("dev-"))] | sort_by(.createdAt) | reverse | .[10:] | .[].tagName' \
+          | while read -r old; do
+              [ -n "$old" ] && gh release delete "$old" --cleanup-tag --yes
+            done
