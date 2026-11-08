@@ -4,6 +4,7 @@ package com.pettoon.backend.domain.notification.service;
 import com.pettoon.backend.domain.notification.entity.Notification;
 import com.pettoon.backend.domain.notification.entity.NotificationSetting;
 import com.pettoon.backend.domain.notification.entity.NotificationType;
+import com.pettoon.backend.domain.notification.event.NotificationCreatedEvent;
 import com.pettoon.backend.domain.notification.repository.NotificationRepository;
 import com.pettoon.backend.domain.notification.repository.NotificationSettingRepository;
 import com.pettoon.backend.domain.pet.repository.PetRepository;
@@ -17,6 +18,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.Optional;
 
@@ -37,6 +39,9 @@ class NotificationServiceTest {
 
     @Mock
     private StorageService storageService;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private NotificationService notificationService;
@@ -72,6 +77,19 @@ class NotificationServiceTest {
         assertThat(notification.getActor()).isEqualTo(actor);
         assertThat(notification.getType()).isEqualTo(NotificationType.FOLLOW);
         assertThat(notification.getStory()).isNull();
+
+        // 이벤트 발행 검증
+        ArgumentCaptor<NotificationCreatedEvent> eventCaptor =
+                ArgumentCaptor.forClass(NotificationCreatedEvent.class);
+
+        verify(eventPublisher, times(1))
+                .publishEvent(eventCaptor.capture());
+
+        NotificationCreatedEvent event = eventCaptor.getValue();
+
+        assertThat(event.recipientId()).isEqualTo(1L);
+        assertThat(event.title()).isEqualTo(notification.getTitle());
+        assertThat(event.body()).isEqualTo(notification.getBody());
     }
 
     @Test
@@ -125,6 +143,7 @@ class NotificationServiceTest {
         // then
         verify(notificationRepository, never()).save(any());
         verifyNoInteractions(notificationSettingRepository);
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test
@@ -144,6 +163,7 @@ class NotificationServiceTest {
 
         // then
         verify(notificationRepository, never()).save(any());
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test
@@ -163,6 +183,7 @@ class NotificationServiceTest {
 
         // then
         verify(notificationRepository, never()).save(any());
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test
@@ -183,6 +204,7 @@ class NotificationServiceTest {
 
         // then
         verify(notificationRepository, never()).save(any());
+        verifyNoInteractions(eventPublisher);
     }
 
     private Notification captureNotification() {

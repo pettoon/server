@@ -3,6 +3,7 @@ package com.pettoon.backend.domain.user.service;
 
 import com.pettoon.backend.domain.album.repository.AlbumRepository;
 import com.pettoon.backend.domain.album.repository.AlbumWebtoonRepository;
+import com.pettoon.backend.domain.block.repository.UserBlockRepository;
 import com.pettoon.backend.domain.follow.repository.FollowRepository;
 import com.pettoon.backend.domain.notification.repository.FcmTokenRepository;
 import com.pettoon.backend.domain.notification.repository.NotificationRepository;
@@ -10,6 +11,7 @@ import com.pettoon.backend.domain.notification.repository.NotificationSettingRep
 import com.pettoon.backend.domain.pet.repository.PetRepository;
 import com.pettoon.backend.domain.photo.entity.Photo;
 import com.pettoon.backend.domain.photo.repository.PhotoRepository;
+import com.pettoon.backend.domain.report.repository.ReportRepository;
 import com.pettoon.backend.domain.story.repository.StoryCommentRepository;
 import com.pettoon.backend.domain.story.repository.StoryLikeRepository;
 import com.pettoon.backend.domain.story.repository.StoryRepository;
@@ -87,6 +89,12 @@ class UserWithdrawalServiceTest {
 
     @Mock
     private EntityManager entityManager;
+
+    @Mock
+    private UserBlockRepository userBlockRepository;
+
+    @Mock
+    private ReportRepository reportRepository;
 
     @InjectMocks
     private UserWithdrawalService userWithdrawalService;
