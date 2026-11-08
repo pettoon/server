@@ -6,26 +6,42 @@ import com.google.firebase.messaging.Message;
 import com.google.firebase.messaging.MessagingErrorCode;
 import com.pettoon.backend.domain.notification.entity.FcmToken;
 import com.pettoon.backend.domain.notification.repository.FcmTokenRepository;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class FcmPushService {
 
+    /** 인증 파일이 없는 환경에서는 FirebaseMessaging 빈이 없어 null이다. 이때는 푸시를 보내지 않는다. */
+    @Nullable
     private final FirebaseMessaging firebaseMessaging;
     private final FcmTokenRepository fcmTokenRepository;
     private final FcmTokenCleanupService fcmTokenCleanupService;
+
+    public FcmPushService(
+            @Nullable FirebaseMessaging firebaseMessaging,
+            FcmTokenRepository fcmTokenRepository,
+            FcmTokenCleanupService fcmTokenCleanupService
+    ) {
+        this.firebaseMessaging = firebaseMessaging;
+        this.fcmTokenRepository = fcmTokenRepository;
+        this.fcmTokenCleanupService = fcmTokenCleanupService;
+    }
 
     public void sendPush(
             Long recipientId,
             String title,
             String body
     ) {
+        if (firebaseMessaging == null) {
+            log.debug("FCM 비활성 상태라 푸시를 보내지 않습니다: recipientId={}", recipientId);
+            return;
+        }
+
         // 1. 수신자의 모든 FCM 토큰 조회
         List<FcmToken> tokens =
                 fcmTokenRepository.findAllByUser_Id(recipientId);
