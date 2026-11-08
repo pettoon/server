@@ -1,10 +1,13 @@
 
 package com.pettoon.backend.domain.follow.service;
 
+import com.pettoon.backend.domain.block.repository.UserBlockRepository;
 import com.pettoon.backend.domain.follow.dto.FollowerListResponse;
 import com.pettoon.backend.domain.follow.dto.FollowingListResponse;
 import com.pettoon.backend.domain.follow.entity.Follow;
 import com.pettoon.backend.domain.follow.repository.FollowRepository;
+import com.pettoon.backend.domain.notification.entity.NotificationType;
+import com.pettoon.backend.domain.notification.service.NotificationService;
 import com.pettoon.backend.domain.pet.entity.Pet;
 import com.pettoon.backend.domain.pet.entity.PetGender;
 import com.pettoon.backend.domain.pet.repository.PetRepository;
@@ -43,6 +46,12 @@ class FollowServiceTest {
 
     @InjectMocks
     private FollowService followService;
+
+    @Mock
+    private NotificationService notificationService;
+
+    @Mock
+    private UserBlockRepository userBlockRepository;
 
     private User loginUser;
     private User targetUser;
@@ -83,6 +92,14 @@ class FollowServiceTest {
 
         // then
         verify(followRepository).save(any(Follow.class));
+
+        verify(notificationService).createNotification(
+                targetUser,
+                loginUser,
+                null,
+                NotificationType.FOLLOW,
+                null
+        );
     }
 
     @Test
@@ -111,6 +128,7 @@ class FollowServiceTest {
         // then
         assertThat(exception).isNotNull();
         verify(followRepository, never()).save(any(Follow.class));
+        verifyNoInteractions(notificationService);
     }
 
     @Test
@@ -135,6 +153,7 @@ class FollowServiceTest {
         // then
         assertThat(exception).isNotNull();
         verify(followRepository, never()).save(any(Follow.class));
+        verifyNoInteractions(notificationService);
     }
 
     @Test

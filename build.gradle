@@ -59,8 +59,12 @@ dependencies {
 
     // AWS S3 (이미지 저장)
     implementation 'software.amazon.awssdk:s3:2.30.38'
+
+    // Firebase Cloud Messaging (FCM)
+    implementation 'com.google.firebase:firebase-admin:9.7.0'
 }
 
 tasks.named('test') {
     useJUnitPlatform()
+    systemProperty 'spring.profiles.active', 'test'
 }

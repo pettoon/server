@@ -4,6 +4,7 @@ package com.pettoon.backend.domain.block.service;
 import com.pettoon.backend.domain.block.dto.BlockedUserResponse;
 import com.pettoon.backend.domain.block.entity.UserBlock;
 import com.pettoon.backend.domain.block.repository.UserBlockRepository;
+import com.pettoon.backend.domain.follow.repository.FollowRepository;
 import com.pettoon.backend.domain.pet.entity.Pet;
 import com.pettoon.backend.domain.pet.repository.PetRepository;
 import com.pettoon.backend.domain.user.entity.User;
@@ -30,6 +31,7 @@ public class UserBlockService {
     private final UserRepository userRepository;
     private final PetRepository petRepository;
     private final StorageService storageService;
+    private final FollowRepository followRepository;
 
     @Transactional
     public void blockUser(Long loginUserId, Long targetUserId) {
@@ -62,10 +64,18 @@ public class UserBlockService {
                         CustomErrorCode.USER_NOT_FOUND
                 ));
 
+
         // 5. 차단 관계 저장
         userBlockRepository.save(
                 UserBlock.create(blocker, blocked)
         );
+
+        // 6. 양방향 팔로우 관계 해제
+        followRepository.deleteBothDirections(
+                loginUserId,
+                targetUserId
+        );
+
     }
 
     @Transactional

@@ -1,11 +1,14 @@
 
 package com.pettoon.backend.domain.follow.service;
 
+import com.pettoon.backend.domain.block.repository.UserBlockRepository;
 import com.pettoon.backend.domain.follow.dto.FollowUserResponse;
 import com.pettoon.backend.domain.follow.dto.FollowerListResponse;
 import com.pettoon.backend.domain.follow.dto.FollowingListResponse;
 import com.pettoon.backend.domain.follow.entity.Follow;
 import com.pettoon.backend.domain.follow.repository.FollowRepository;
+import com.pettoon.backend.domain.notification.entity.NotificationType;
+import com.pettoon.backend.domain.notification.service.NotificationService;
 import com.pettoon.backend.domain.pet.entity.Pet;
 import com.pettoon.backend.domain.pet.repository.PetRepository;
 import com.pettoon.backend.domain.user.entity.User;
@@ -35,6 +38,8 @@ public class FollowService {
     private final PetRepository petRepository;
     private final UserRepository userRepository;
     private final StorageService storageService;
+    private final UserBlockRepository userBlockRepository;
+    private final NotificationService notificationService;
 
     // 팔로우
     @Transactional
@@ -53,6 +58,21 @@ public class FollowService {
             throw new CustomException(CustomErrorCode.CANNOT_FOLLOW_SELF);
         }
 
+
+        // 차단 관계 사용자 간 팔로우 방지 (양방향 확인)
+        if (userBlockRepository
+                .existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
+                        follower.getId(),
+                        following.getId(),
+                        following.getId(),
+                        follower.getId()
+                )) {
+            throw new CustomException(
+                    CustomErrorCode.CANNOT_FOLLOW_BLOCKED_USER
+            );
+        }
+
+
         // 중복 팔로우 방지
         if (followRepository.existsByFollower_IdAndFollowing_Id(
                 follower.getId(), following.getId())) {
@@ -61,6 +81,15 @@ public class FollowService {
 
         Follow follow = Follow.create(follower, following);
         followRepository.save(follow);
+
+        // 팔로우 알림 생성
+        notificationService.createNotification(
+                following,
+                follower,
+                null,
+                NotificationType.FOLLOW,
+                null
+        );
     }
 
     // 언팔로우
