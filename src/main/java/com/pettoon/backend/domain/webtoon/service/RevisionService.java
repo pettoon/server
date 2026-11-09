@@ -35,6 +35,7 @@ public class RevisionService {
     private final GenerationGuard guard;
     private final StorageService storageService;
     private final GenerationJobRunner jobRunner;
+    private final PromptGuard promptGuard;
     private final Clock clock;
     private final TransactionTemplate transaction;
 
@@ -44,6 +45,7 @@ public class RevisionService {
                            GenerationGuard guard,
                            StorageService storageService,
                            GenerationJobRunner jobRunner,
+                           PromptGuard promptGuard,
                            Clock clock,
                            PlatformTransactionManager transactionManager) {
         this.generationRepository = generationRepository;
@@ -52,6 +54,7 @@ public class RevisionService {
         this.guard = guard;
         this.storageService = storageService;
         this.jobRunner = jobRunner;
+        this.promptGuard = promptGuard;
         this.clock = clock;
         this.transaction = new TransactionTemplate(transactionManager);
     }
@@ -81,6 +84,7 @@ public class RevisionService {
 
         guard.checkRate(userId);
         guard.checkBudget();
+        promptGuard.check(userId, request.prompt());
 
         Reservation reservation = reserve(userId, parentId, cutIndex, request.prompt().trim());
 

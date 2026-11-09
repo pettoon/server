@@ -19,7 +19,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** OpenAI REST API를 JDK HttpClient로 직접 호출한다. 테스트 결과: docs/이미지_생성_파이프라인.md */
 @Slf4j
 @Component
-public class OpenAiClient implements AnimalClassifier, ImageGenerator {
+public class OpenAiClient implements AnimalClassifier, ImageGenerator, TextModerator {
 
     private static final String CLASSIFY_RULES =
             "You screen photos for a pet-webtoon app. For each image/panel decide the category of its MAIN subject: "
@@ -86,6 +86,33 @@ public class OpenAiClient implements AnimalClassifier, ImageGenerator {
             throw e;
         } catch (RuntimeException e) {
             throw new AiCallException("판별 응답을 읽을 수 없습니다.", e);
+        }
+    }
+
+    /** OpenAI Moderation(/v1/moderations). 이미지 생성과 같은 키를 쓰고, 별도 요금은 없다. */
+    @Override
+    public ModerationResult moderate(String text) {
+        Map<String, Object> body = Map.of("model", properties.moderationModel(), "input", text);
+        HttpRequest request = request("/v1/moderations")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(MAPPER.writeValueAsString(body), StandardCharsets.UTF_8))
+                .build();
+
+        try {
+            Map<?, ?> response = readJson(send(request, "문장 검사"));
+            Map<?, ?> result = (Map<?, ?>) ((List<?>) response.get("results")).get(0);
+            boolean flagged = Boolean.TRUE.equals(result.get("flagged"));
+            Map<?, ?> categories = (Map<?, ?>) result.get("categories");
+            List<String> hits = categories == null ? List.of() : categories.entrySet().stream()
+                    .filter(entry -> Boolean.TRUE.equals(entry.getValue()))
+                    .map(entry -> String.valueOf(entry.getKey()))
+                    .sorted()
+                    .toList();
+            return new ModerationResult(flagged, hits);
+        } catch (AiCallException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new AiCallException("문장 검사 응답을 읽을 수 없습니다.", e);
         }
     }
 

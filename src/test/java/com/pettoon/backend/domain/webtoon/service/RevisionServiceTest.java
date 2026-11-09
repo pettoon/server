@@ -55,6 +55,7 @@ class RevisionServiceTest {
     @Mock private GenerationGuard guard;
     @Mock private StorageService storageService;
     @Mock private GenerationJobRunner jobRunner;
+    @Mock private PromptGuard promptGuard;
     @Mock private PlatformTransactionManager transactionManager;
 
     private RevisionService service;
@@ -65,8 +66,8 @@ class RevisionServiceTest {
         // 2026-10-28 14:30 KST
         Clock clock = Clock.fixed(Instant.parse("2026-10-28T05:30:00Z"), ZoneId.of("Asia/Seoul"));
         service = new RevisionService(generationRepository, quotaService,
-                new GenerationQuotaProperties(2, 20, 10000, 25, 10), guard, storageService, jobRunner, clock,
-                transactionManager);
+                new GenerationQuotaProperties(2, 20, 10000, 25, 10), guard, storageService, jobRunner, promptGuard,
+                clock, transactionManager);
     }
 
     private WebtoonGeneration succeededParent() {
@@ -101,6 +102,22 @@ class RevisionServiceTest {
     private static void assertCode(Runnable action, CustomErrorCode code) {
         assertThatThrownBy(action::run).isInstanceOfSatisfying(CustomException.class, e ->
                 assertThat(e.getCustomErrorCode()).isEqualTo(code));
+    }
+
+    @Test
+    void 수정_설명이_부적절하면_수정_건을_저장하지_않고_거절한다() {
+        WebtoonGeneration parent = succeededParent();
+        when(generationRepository.findByIdAndUser_Id(6L, USER_ID)).thenReturn(Optional.of(parent));
+        stubFilesExist();
+        doThrow(new CustomException(CustomErrorCode.INAPPROPRIATE_PROMPT))
+                .when(promptGuard).check(USER_ID, " 창밖을 보고 있어요 ");
+
+        assertCode(() -> service.create(USER_ID, 6L, request(RevisionType.COMPLETED_RESULT, 1)),
+                CustomErrorCode.INAPPROPRIATE_PROMPT);
+
+        verify(generationRepository, never()).findUserForUpdate(any());
+        verify(generationRepository, never()).save(any());
+        verifyNoInteractions(jobRunner);
     }
 
     @Test

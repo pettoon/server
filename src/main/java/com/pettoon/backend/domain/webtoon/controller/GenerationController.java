@@ -76,6 +76,7 @@ public class GenerationController {
     @ApiResponse(responseCode = "400", description = "잘못된 입력")
     @ApiResponse(responseCode = "404", description = "내 생성 건이 아님 (4011)")
     @ApiResponse(responseCode = "409", description = "완성 전(4013), 이미 수정함(4017), 수정한 결과는 다시 수정 불가(4018)")
+    @ApiResponse(responseCode = "422", description = "수정 설명에 사용할 수 없는 표현이 있음 (4020)")
     @ApiResponse(responseCode = "429", description = "하루(4003)·월(4004) 한도 초과 또는 단시간 과다 요청(4005)")
     @ApiResponse(responseCode = "503", description = "서비스 월 예산 초과(4006) 또는 처리 대기열이 가득 참(4009)")
     @PostMapping("/{generationId}/revisions")
@@ -129,7 +130,7 @@ public class GenerationController {
     @ApiResponse(responseCode = "200", description = "생성 시작 (status=PROCESSING)")
     @ApiResponse(responseCode = "400", description = "잘못된 입력, 내 사진이 아닌 키, 읽을 수 없는 사진")
     @ApiResponse(responseCode = "404", description = "반려동물이 등록되지 않음 (4007), 바꿀 만화가 내 만화가 아님 (4001)")
-    @ApiResponse(responseCode = "422", description = "동물 사진이 아닌 컷이 있음 (4002, data.invalidCuts)")
+    @ApiResponse(responseCode = "422", description = "동물 사진이 아닌 컷이 있음 (4002, data.invalidCuts), 상황 설명에 사용할 수 없는 표현이 있음 (4020)")
     @ApiResponse(responseCode = "429", description = "하루(4003)·월(4004) 한도 초과 또는 단시간 과다 요청(4005)")
     @ApiResponse(responseCode = "503", description = "서비스 월 예산 초과(4006) 또는 처리 대기열이 가득 참(4009)")
     @PostMapping
