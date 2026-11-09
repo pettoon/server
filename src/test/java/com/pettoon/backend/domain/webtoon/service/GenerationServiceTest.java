@@ -69,6 +69,7 @@ class GenerationServiceTest {
     @Mock private AnimalClassifier animalClassifier;
     @Mock private GenerationJobRunner jobRunner;
     @Mock private StylePromptResolver stylePromptResolver;
+    @Mock private PromptGuard promptGuard;
     @Mock private PlatformTransactionManager transactionManager;
 
     private Pet pet;
@@ -91,7 +92,7 @@ class GenerationServiceTest {
         Clock clock = Clock.fixed(Instant.parse("2026-10-28T05:30:00Z"), ZoneId.of("Asia/Seoul"));
         service = new GenerationService(fileService, storageService, entityManager, generationRepository,
                 webtoonRepository, quotaService, new GenerationQuotaProperties(2, 20, 10000, 25, 10), guard,
-                imageProcessor, animalClassifier, jobRunner, stylePromptResolver, clock, transactionManager);
+                imageProcessor, animalClassifier, jobRunner, stylePromptResolver, promptGuard, clock, transactionManager);
     }
 
     private GenerationCreateRequest request(String style, String prompt, List<String> keys) {
@@ -121,6 +122,19 @@ class GenerationServiceTest {
 
     private static final List<PhotoCategory> ALL_ANIMALS = List.of(
             PhotoCategory.ANIMAL_PHOTO, PhotoCategory.ANIMAL_PHOTO, PhotoCategory.ANIMAL_PHOTO);
+
+    @Test
+    void 상황_설명이_부적절하면_사진_판별과_생성_건_저장_없이_거절한다() {
+        when(generationRepository.findPetIdByUserId(USER_ID)).thenReturn(java.util.Optional.of(10L));
+        doThrow(new CustomException(CustomErrorCode.INAPPROPRIATE_PROMPT)).when(promptGuard).check(USER_ID, "나쁜 장면");
+
+        assertThatThrownBy(() -> service.create(USER_ID, request("LINE_ART", "나쁜 장면", KEYS)))
+                .isInstanceOfSatisfying(CustomException.class, e ->
+                        assertThat(e.getCustomErrorCode()).isEqualTo(CustomErrorCode.INAPPROPRIATE_PROMPT));
+
+        verifyNoInteractions(animalClassifier, imageProcessor, jobRunner);
+        verify(generationRepository, never()).findUserForUpdate(any());
+    }
 
     @Test
     void 정상_요청은_생성_건을_저장하고_작업을_예약한_뒤_남은_횟수를_돌려준다() {

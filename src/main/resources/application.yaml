@@ -55,6 +55,7 @@ pettoon:
     api-key: ${OPENAI_API_KEY:}
     image-model: gpt-image-2.5-flare
     classify-model: gpt-6-luna
+    moderation-model: omni-moderation-latest   # 상황 설명 검사 (/v1/moderations)
     timeout-seconds: 120
 
 # JWT

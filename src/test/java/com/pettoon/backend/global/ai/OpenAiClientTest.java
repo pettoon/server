@@ -51,7 +51,7 @@ class OpenAiClientTest {
 
     private OpenAiClient client(String apiKey) {
         return new OpenAiClient(new OpenAiProperties(
-                apiKey, "http://localhost:" + server.getAddress().getPort(), "image-model-x", "classify-model-x", 5));
+                apiKey, "http://localhost:" + server.getAddress().getPort(), "image-model-x", "classify-model-x", 5, "moderation-model-x"));
     }
 
     @Test
@@ -156,10 +156,42 @@ class OpenAiClientTest {
     }
 
     @Test
+    void 문장_검사는_모델과_글을_보내고_걸린_항목만_돌려준다() {
+        responseBody = "{\"results\":[{\"flagged\":true,\"categories\":"
+                + "{\"violence\":true,\"sexual\":false,\"harassment\":true}}]}";
+
+        TextModerator.ModerationResult result = client("test-key").moderate("나쁜 장면");
+
+        assertThat(result.flagged()).isTrue();
+        assertThat(result.categories()).containsExactly("harassment", "violence");
+        assertThat(authorization.get()).isEqualTo("Bearer test-key");
+        assertThat(contentType.get()).isEqualTo("application/json");
+        assertThat(new String(body.get().getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8))
+                .contains("moderation-model-x", "나쁜 장면");
+    }
+
+    @Test
+    void 문장_검사에_걸리지_않으면_빈_항목이다() {
+        responseBody = "{\"results\":[{\"flagged\":false,\"categories\":{\"violence\":false}}]}";
+
+        TextModerator.ModerationResult result = client("test-key").moderate("산책해요");
+
+        assertThat(result.flagged()).isFalse();
+        assertThat(result.categories()).isEmpty();
+    }
+
+    @Test
+    void 문장_검사_응답을_읽을_수_없으면_실패이다() {
+        responseBody = "{\"unexpected\":true}";
+
+        assertThatThrownBy(() -> client("test-key").moderate("산책해요")).isInstanceOf(AiCallException.class);
+    }
+
+    @Test
     void 설정을_문자열로_찍어도_키는_가려진다() {
-        OpenAiProperties properties = new OpenAiProperties("sk-secret-value", "http://x", "a", "b", 5);
+        OpenAiProperties properties = new OpenAiProperties("sk-secret-value", "http://x", "a", "b", 5, "m");
 
         assertThat(properties.toString()).doesNotContain("sk-secret-value").contains("****");
-        assertThat(new OpenAiProperties("", "http://x", "a", "b", 5).toString()).contains("(none)");
+        assertThat(new OpenAiProperties("", "http://x", "a", "b", 5, "m").toString()).contains("(none)");
     }
 }

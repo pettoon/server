@@ -10,6 +10,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param imageModel     이미지 생성 모델 (/v1/images/edits)
  * @param classifyModel  동물 판별 모델 (/v1/chat/completions)
  * @param timeoutSeconds 호출 한 번의 제한 시간
+ * @param moderationModel 상황 설명 검사 모델 (/v1/moderations)
  */
 @ConfigurationProperties(prefix = "pettoon.openai")
 public record OpenAiProperties(
@@ -17,7 +18,8 @@ public record OpenAiProperties(
         @DefaultValue("https://api.openai.com") String baseUrl,
         @DefaultValue("gpt-image-2.5-flare") String imageModel,
         @DefaultValue("gpt-6-luna") String classifyModel,
-        @DefaultValue("120") int timeoutSeconds
+        @DefaultValue("120") int timeoutSeconds,
+        @DefaultValue("omni-moderation-latest") String moderationModel
 ) {
 
     public boolean hasApiKey() {
