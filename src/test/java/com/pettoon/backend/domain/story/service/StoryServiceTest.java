@@ -1051,4 +1051,341 @@ class StoryServiceTest {
 
         return story;
     }
+
+    @Test
+    void 본인_스토리_상세_조회에_성공한다() {
+        // given
+        Long storyId = 12L;
+
+        Story story = mock(Story.class);
+        WebtoonGeneration generation = mock(WebtoonGeneration.class);
+        Pet pet = mock(Pet.class);
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.of(story));
+
+        // 스토리 작성자
+        when(story.getUser()).thenReturn(user);
+        when(user.getId()).thenReturn(userId);
+
+        // 스토리 정보
+        when(story.getId()).thenReturn(storyId);
+        when(story.getContent()).thenReturn("오늘 산책했어요!");
+        when(story.getCreatedAt()).thenReturn(
+                LocalDateTime.of(2026, 11, 10, 15, 30)
+        );
+
+        // 웹툰 정보
+        when(story.getWebtoon()).thenReturn(webtoon);
+        when(webtoon.getImageUrl()).thenReturn("webtoon-key");
+        when(webtoon.getGeneration()).thenReturn(generation);
+
+        // 반려동물 정보
+        when(generation.getPet()).thenReturn(pet);
+        when(pet.getId()).thenReturn(3L);
+        when(pet.getName()).thenReturn("초코");
+        when(pet.getProfileImageKey()).thenReturn("profile-key");
+
+        // 이미지 URL 변환
+        when(storageService.presignGet("webtoon-key"))
+                .thenReturn("https://example.com/webtoon.png");
+
+        when(storageService.presignGet("profile-key"))
+                .thenReturn("https://example.com/profile.png");
+
+        // 좋아요 및 댓글 정보
+        when(storyLikeRepository.countByStory_Id(storyId))
+                .thenReturn(5L);
+
+        when(storyCommentRepository.countByStory_Id(storyId))
+                .thenReturn(3L);
+
+        when(storyLikeRepository.existsByStory_IdAndUser_Id(storyId, userId))
+                .thenReturn(true);
+
+        // when
+        StoryListItemResponse response =
+                storyService.getStoryDetail(userId, storyId);
+
+        // then
+        assertThat(response.storyId()).isEqualTo(12L);
+        assertThat(response.userId()).isEqualTo(userId);
+        assertThat(response.petId()).isEqualTo(3L);
+        assertThat(response.petName()).isEqualTo("초코");
+        assertThat(response.profileImageUrl())
+                .isEqualTo("https://example.com/profile.png");
+        assertThat(response.imageUrl())
+                .isEqualTo("https://example.com/webtoon.png");
+        assertThat(response.content()).isEqualTo("오늘 산책했어요!");
+        assertThat(response.likeCount()).isEqualTo(5);
+        assertThat(response.commentCount()).isEqualTo(3);
+        assertThat(response.isLiked()).isTrue();
+        assertThat(response.createdAt())
+                .isEqualTo("2026-11-10T15:30");
+
+        // 본인 스토리는 접근 권한 검증을 수행하지 않음
+        verifyNoInteractions(userBlockRepository);
+        verify(storyRepository, never())
+                .existsAccessibleFriendStory(anyLong(), anyLong(), any());
+    }
+
+    @Test
+    void 다른_사용자의_PUBLIC_스토리_상세_조회에_성공한다() {
+        // given
+        Long storyId = 12L;
+        Long authorId = 2L;
+
+        Story story = mock(Story.class);
+        User author = mock(User.class);
+        WebtoonGeneration generation = mock(WebtoonGeneration.class);
+        Pet pet = mock(Pet.class);
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.of(story));
+
+        // 작성자 정보
+        when(story.getUser()).thenReturn(author);
+        when(author.getId()).thenReturn(authorId);
+
+        // 공개 범위
+        when(story.getVisibility())
+                .thenReturn(StoryVisibility.PUBLIC);
+
+        // 차단 관계 없음
+        when(userBlockRepository
+                .existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
+                        userId, authorId, authorId, userId
+                )).thenReturn(false);
+
+        // 스토리 정보
+        when(story.getId()).thenReturn(storyId);
+        when(story.getContent()).thenReturn("오늘 공원에서 놀았어요!");
+        when(story.getCreatedAt()).thenReturn(
+                LocalDateTime.of(2026, 11, 10, 15, 30)
+        );
+
+        // 웹툰 및 반려동물 정보
+        when(story.getWebtoon()).thenReturn(webtoon);
+        when(webtoon.getImageUrl()).thenReturn("webtoon-key");
+        when(webtoon.getGeneration()).thenReturn(generation);
+        when(generation.getPet()).thenReturn(pet);
+        when(pet.getId()).thenReturn(3L);
+        when(pet.getName()).thenReturn("초코");
+
+        // 이미지 URL
+        when(storageService.presignGet("webtoon-key"))
+                .thenReturn("https://example.com/webtoon.png");
+
+        // 좋아요 및 댓글
+        when(storyLikeRepository.countByStory_Id(storyId))
+                .thenReturn(5L);
+
+        when(storyCommentRepository.countByStory_Id(storyId))
+                .thenReturn(3L);
+
+        when(storyLikeRepository.existsByStory_IdAndUser_Id(storyId, userId))
+                .thenReturn(false);
+
+        // when
+        StoryListItemResponse response =
+                storyService.getStoryDetail(userId, storyId);
+
+        // then
+        assertThat(response.storyId()).isEqualTo(storyId);
+        assertThat(response.userId()).isEqualTo(authorId);
+        assertThat(response.petName()).isEqualTo("초코");
+        assertThat(response.content()).isEqualTo("오늘 공원에서 놀았어요!");
+        assertThat(response.likeCount()).isEqualTo(5);
+        assertThat(response.commentCount()).isEqualTo(3);
+        assertThat(response.isLiked()).isFalse();
+
+        // 차단 관계 확인이 수행되었는지 검증
+        verify(userBlockRepository)
+                .existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
+                        userId, authorId, authorId, userId
+                );
+
+        // PUBLIC 스토리는 친구 관계 검사가 필요 없음
+        verify(storyRepository, never())
+                .existsAccessibleFriendStory(anyLong(), anyLong(), any());
+    }
+
+    @Test
+    void 맞팔로우한_사용자의_FRIENDS_스토리_상세_조회에_성공한다() {
+        // given
+        Long storyId = 12L;
+        Long authorId = 2L;
+
+        Story story = createPublicListStory(storyId);
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.of(story));
+
+        when(story.getVisibility())
+                .thenReturn(StoryVisibility.FRIENDS);
+
+        // 맞팔로우 및 차단 관계 검증 통과
+        when(storyRepository.existsAccessibleFriendStory(
+                userId, storyId, StoryVisibility.FRIENDS
+        )).thenReturn(true);
+
+        when(storageService.presignGet("webtoon-key"))
+                .thenReturn("https://example.com/webtoon.png");
+
+        // when
+        StoryListItemResponse response =
+                storyService.getStoryDetail(userId, storyId);
+
+        // then
+        assertThat(response.storyId()).isEqualTo(storyId);
+        assertThat(response.userId()).isEqualTo(authorId);
+        assertThat(response.petName()).isEqualTo("콩이");
+        assertThat(response.imageUrl())
+                .isEqualTo("https://example.com/webtoon.png");
+
+        verify(storyRepository).existsAccessibleFriendStory(
+                userId, storyId, StoryVisibility.FRIENDS
+        );
+    }
+
+    @Test
+    void 맞팔로우하지_않은_FRIENDS_스토리는_조회할_수_없다() {
+        // given
+        Long storyId = 12L;
+        Long authorId = 2L;
+
+        Story story = mock(Story.class);
+        User author = mock(User.class);
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.of(story));
+
+        when(story.getUser()).thenReturn(author);
+        when(author.getId()).thenReturn(authorId);
+
+        when(story.getVisibility())
+                .thenReturn(StoryVisibility.FRIENDS);
+
+        when(storyRepository.existsAccessibleFriendStory(
+                userId, storyId, StoryVisibility.FRIENDS
+        )).thenReturn(false);
+
+        // when & then
+        assertThatThrownBy(() ->
+                storyService.getStoryDetail(userId, storyId)
+        ).isInstanceOf(CustomException.class)
+                .satisfies(e -> assertThat(
+                        ((CustomException) e).getCustomErrorCode()
+                ).isEqualTo(CustomErrorCode.STORY_NOT_FOUND));
+
+        verifyNoInteractions(storageService);
+        verifyNoInteractions(storyLikeRepository);
+        verifyNoInteractions(storyCommentRepository);
+    }
+
+    @Test
+    void 차단_관계가_있는_사용자의_스토리는_조회할_수_없다() {
+        // given
+        Long storyId = 12L;
+        Long authorId = 2L;
+
+        Story story = mock(Story.class);
+        User author = mock(User.class);
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.of(story));
+
+        when(story.getUser()).thenReturn(author);
+        when(author.getId()).thenReturn(authorId);
+
+        // 양방향 차단 관계 존재
+        when(userBlockRepository
+                .existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
+                        userId, authorId, authorId, userId
+                )).thenReturn(true);
+
+        // when & then
+        assertThatThrownBy(() ->
+                storyService.getStoryDetail(userId, storyId)
+        ).isInstanceOf(CustomException.class)
+                .satisfies(e -> assertThat(
+                        ((CustomException) e).getCustomErrorCode()
+                ).isEqualTo(CustomErrorCode.STORY_NOT_FOUND));
+
+        verify(storyRepository, never())
+                .existsAccessibleFriendStory(anyLong(), anyLong(), any());
+
+        verifyNoInteractions(storageService);
+        verifyNoInteractions(storyLikeRepository);
+        verifyNoInteractions(storyCommentRepository);
+    }
+
+    @Test
+    void 존재하지_않는_스토리는_상세_조회할_수_없다() {
+        // given
+        Long storyId = 999L;
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.empty());
+
+        // when & then
+        assertThatThrownBy(() ->
+                storyService.getStoryDetail(userId, storyId)
+        ).isInstanceOf(CustomException.class)
+                .satisfies(e -> assertThat(
+                        ((CustomException) e).getCustomErrorCode()
+                ).isEqualTo(CustomErrorCode.STORY_NOT_FOUND));
+
+        verifyNoInteractions(userBlockRepository);
+        verifyNoInteractions(storageService);
+        verifyNoInteractions(storyLikeRepository);
+        verifyNoInteractions(storyCommentRepository);
+    }
+
+    @Test
+    void 본인의_FRIENDS_스토리는_조회할_수_있다() {
+        // given
+        Long storyId = 12L;
+
+        Story story = mock(Story.class);
+        WebtoonGeneration generation = mock(WebtoonGeneration.class);
+        Pet pet = mock(Pet.class);
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.of(story));
+
+        when(story.getUser()).thenReturn(user);
+        when(user.getId()).thenReturn(userId);
+
+        when(story.getId()).thenReturn(storyId);
+        when(story.getContent()).thenReturn("친구 공개 스토리");
+        when(story.getCreatedAt()).thenReturn(
+                LocalDateTime.of(2026, 11, 10, 15, 30)
+        );
+
+        when(story.getWebtoon()).thenReturn(webtoon);
+        when(webtoon.getImageUrl()).thenReturn("webtoon-key");
+        when(webtoon.getGeneration()).thenReturn(generation);
+
+        when(generation.getPet()).thenReturn(pet);
+        when(pet.getId()).thenReturn(3L);
+        when(pet.getName()).thenReturn("초코");
+
+        when(storageService.presignGet("webtoon-key"))
+                .thenReturn("https://example.com/webtoon.png");
+
+        // when
+        StoryListItemResponse response =
+                storyService.getStoryDetail(userId, storyId);
+
+        // then
+        assertThat(response.storyId()).isEqualTo(storyId);
+        assertThat(response.userId()).isEqualTo(userId);
+        assertThat(response.content()).isEqualTo("친구 공개 스토리");
+
+        verifyNoInteractions(userBlockRepository);
+
+        verify(storyRepository, never())
+                .existsAccessibleFriendStory(anyLong(), anyLong(), any());
+    }
 }

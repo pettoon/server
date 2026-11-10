@@ -55,6 +55,29 @@ public class StoryController {
     }
 
     @Operation(
+            summary = "스토리 상세 조회",
+            description = "스토리 ID로 상세 정보를 조회합니다. " +
+                    "본인 스토리 또는 공개 범위에 따라 접근 가능한 스토리만 조회할 수 있습니다."
+    )
+    @ApiResponse(
+            responseCode = "200",
+            description = "스토리 상세 조회 성공"
+    )
+    @GetMapping("/{storyId}")
+    public ResponseEntity<BaseResponse<StoryListItemResponse>> getStoryDetail(
+            @AuthenticationPrincipal Long userId,
+
+            @Parameter(description = "조회할 스토리 ID", example = "12")
+            @PathVariable Long storyId
+    ) {
+        return ResponseEntity.ok(
+                BaseResponse.success(
+                        storyService.getStoryDetail(userId, storyId)
+                )
+        );
+    }
+
+    @Operation(
             summary = "친구 스토리 목록 조회",
             description = "서로 맞팔로우한 친구가 작성한 친구 공개(FRIENDS) 스토리를 최신순으로 조회합니다."
     )
