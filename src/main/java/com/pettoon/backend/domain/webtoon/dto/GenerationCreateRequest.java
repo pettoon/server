@@ -35,11 +35,11 @@ public record GenerationCreateRequest(
         @Positive(message = "replaceWebtoonId가 올바르지 않습니다.")
         Long replaceWebtoonId,
 
-        @Schema(description = "디자인 시험용 그림체 문구(최대 2000자). 값이 있으면 서버의 그림체 문구(GET /api/common-codes의 "
+        @Schema(description = "디자인 시험용 그림체 문구(최대 8000자). 값이 있으면 서버의 그림체 문구(GET /api/common-codes의 "
                 + "WEBTOON_STYLE optionValue) 대신 이 문구로 만든다. 3컷 배치 지시와 상황 설명(prompt)은 그대로 붙는다. "
                 + "생략하거나 비우면 서버 문구를 쓴다",
                 example = "Naive minimalist flat color illustration: no outlines, no shading.", nullable = true)
-        @Size(max = 2000, message = "testPrompt는 2000자 이하여야 합니다.")
+        @Size(max = 8000, message = "testPrompt는 8000자 이하여야 합니다.")
         String testPrompt
 ) {
 }
