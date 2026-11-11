@@ -28,6 +28,7 @@
 | 017 | `017_reorder_webtoon_styles.sql` | 그림체 카드 순서를 라인아트, 플랫 컬러, 행동 의인화로(`sort_order`). 개발 DB 반영(2026-10-28) | [공통코드 정리](../공통코드_정리.md) |
 | 018 | `018_alter_albums_add_cover_webtoon.sql` | `albums.cover_webtoon_id`(앨범 표지로 지정한 만화, 만화 삭제 시 비워짐). **개발 DB 미반영. 이 SQL을 먼저 실행한 뒤 표지 기능이 들어간 JAR를 배포** | G-4 |
 | 019 | `019_alter_common_codes_add_option_value.sql` | `common_codes.option_value`(그림체별 이미지 생성 문구) 추가와 그림체 3개의 문구. 개발 DB 반영(2026-11-05, 사용자 승인). **이 컬럼을 읽는 JAR보다 먼저 실행** | D-1, L-1 |
+| 020 | `020_alter_common_codes_option_value_text.sql` | `common_codes.option_value`를 varchar(1000)에서 text로 확장(디자인팀 7천자 프롬프트용). **아직 개발 DB에 실행 전** | D-1, L-1 |
 | - | `seed_dev_test_data.sql` | 개발 DB 테스트 데이터(홈·캘린더·앨범·만화 생성 시험용). 번호 SQL이 아니라 필요할 때만 실행 | - |
 
 엔티티 코드는 [ENTITY_수정안.md](ENTITY_수정안.md)에 있습니다. SQL과 엔티티는 **같은 변경**이므로 함께 반영해야 합니다.
