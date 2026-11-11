@@ -2,6 +2,7 @@
 package com.pettoon.backend.global.jwt;
 
 import com.pettoon.backend.domain.user.repository.UserRepository;
+import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
@@ -185,11 +186,13 @@ class JwtAuthenticationFilterTest {
 
         verify(userRepository).existsById(userId);
 
+        // 404가 아니라 401이어야 앱이 토큰 재발급을 시도한다
         verify(handlerExceptionResolver).resolveException(
                 eq(request),
                 eq(response),
                 isNull(),
-                isA(CustomException.class)
+                argThat(e -> e instanceof CustomException ce
+                        && ce.getCustomErrorCode() == CustomErrorCode.INVALID_ACCESS_TOKEN)
         );
 
         verify(filterChain, never()).doFilter(
