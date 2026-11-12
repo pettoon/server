@@ -1,6 +1,9 @@
+
 package com.pettoon.backend.domain.story.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+
+import java.util.List;
 
 @Schema(description = "스토리 목록 항목")
 public record StoryListItemResponse(
@@ -24,6 +27,13 @@ public record StoryListItemResponse(
         @Schema(description = "스토리 웹툰 이미지 URL",
                 example = "https://example.com/webtoon.jpg")
         String imageUrl,
+
+        @Schema(description = "원본 사진 비공개 여부 (true: 비공개, false: 공개)",
+                example = "false")
+        Boolean sourceImagesPrivate,
+
+        @Schema(description = "공개 가능한 원본 사진 URL 목록 (비공개 시 빈 배열)")
+        List<String> sourceImageUrls,
 
         @Schema(description = "스토리 내용", example = "오늘은 공원에서 신나게 놀았어요!")
         String content,

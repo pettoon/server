@@ -36,7 +36,8 @@ class StoryUpdateRequestTest {
         // given
         StoryUpdateRequest request = new StoryUpdateRequest(
                 "가".repeat(101),
-                StoryVisibility.PUBLIC
+                StoryVisibility.PUBLIC,
+                null
         );
 
         // when
@@ -54,7 +55,8 @@ class StoryUpdateRequestTest {
         // given
         StoryUpdateRequest request = new StoryUpdateRequest(
                 "가".repeat(100),
-                StoryVisibility.PUBLIC
+                StoryVisibility.PUBLIC,
+                null
         );
 
         // when
@@ -69,8 +71,9 @@ class StoryUpdateRequestTest {
     void 공개범위만_전달해도_검증에_성공한다() {
         // given
         StoryUpdateRequest request = new StoryUpdateRequest(
-                null,
-                StoryVisibility.FRIENDS
+                "수정된 내용",
+                StoryVisibility.FRIENDS,
+                null
         );
 
         // when
