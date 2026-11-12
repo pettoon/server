@@ -86,8 +86,9 @@ class StoryServiceTest {
         // given
         StoryCreateRequest request = new StoryCreateRequest(
                 webtoonId,
-                "오늘 콩이랑 산책했어요!",
-                StoryVisibility.PUBLIC
+                "오늘은 초코랑 산책했어요!",
+                StoryVisibility.PUBLIC,
+                null
         );
 
         when(userRepository.findById(userId))
@@ -135,20 +136,160 @@ class StoryServiceTest {
         assertThat(story.getUser()).isSameAs(user);
         assertThat(story.getWebtoon()).isSameAs(webtoon);
         assertThat(story.getContent())
-                .isEqualTo("오늘 콩이랑 산책했어요!");
+                .isEqualTo("오늘은 초코랑 산책했어요!");
         assertThat(story.getVisibility())
                 .isEqualTo(StoryVisibility.PUBLIC);
+        assertThat(story.isSourceImagesPrivate()).isFalse();
 
         verify(storageService).presignGet("test/webtoon.png");
     }
+
+
+    @Test
+    void 원본_사진을_비공개로_스토리를_등록할_수_있다() {
+        // given
+        StoryCreateRequest request = new StoryCreateRequest(
+                webtoonId,
+                "오늘은 초코랑 산책했어요!",
+                StoryVisibility.PUBLIC,
+                true
+        );
+
+        when(userRepository.findById(userId))
+                .thenReturn(Optional.of(user));
+
+        when(webtoonRepository.findByIdAndUser_Id(webtoonId, userId))
+                .thenReturn(Optional.of(webtoon));
+
+        when(webtoon.getId()).thenReturn(webtoonId);
+        when(webtoon.getImageUrl()).thenReturn("test/webtoon.png");
+
+        when(storageService.presignGet("test/webtoon.png"))
+                .thenReturn("https://example.com/webtoon.png");
+
+        Story savedStory = mock(Story.class);
+
+        when(savedStory.getId()).thenReturn(12L);
+        when(savedStory.getVisibility())
+                .thenReturn(StoryVisibility.PUBLIC);
+        when(savedStory.isSourceImagesPrivate()).thenReturn(true);
+        when(savedStory.getCreatedAt())
+                .thenReturn(LocalDateTime.of(2026, 10, 29, 22, 0));
+
+        when(storyRepository.save(any(Story.class)))
+                .thenReturn(savedStory);
+
+        // when
+        StoryCreateResponse response =
+                storyService.createStory(userId, request);
+
+        // then
+        ArgumentCaptor<Story> captor =
+                ArgumentCaptor.forClass(Story.class);
+
+        verify(storyRepository).save(captor.capture());
+
+        assertThat(captor.getValue().isSourceImagesPrivate()).isTrue();
+        assertThat(response.sourceImagesPrivate()).isTrue();
+    }
+
+    @Test
+    void 원본_사진을_비공개로_변경할_수_있다() {
+        // given
+        Long storyId = 12L;
+
+        StoryUpdateRequest request = new StoryUpdateRequest(
+                null,
+                null,
+                true
+        );
+
+        Story story = createMockStory(storyId);
+
+        when(story.getVisibility()).thenReturn(StoryVisibility.PUBLIC);
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.of(story));
+
+        when(story.isSourceImagesPrivate()).thenReturn(true);
+
+        // when
+        StoryUpdateResponse response =
+                storyService.updateStory(userId, storyId, request);
+
+        // then
+        verify(story).update(null, null, true);
+        assertThat(response.sourceImagesPrivate()).isTrue();
+    }
+
+    @Test
+    void 원본_사진을_공개로_변경할_수_있다() {
+        // given
+        Long storyId = 12L;
+
+        StoryUpdateRequest request = new StoryUpdateRequest(
+                null,
+                null,
+                false
+        );
+
+        Story story = createMockStory(storyId);
+
+        when(story.getVisibility()).thenReturn(StoryVisibility.PUBLIC);
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.of(story));
+
+        // when
+        StoryUpdateResponse response =
+                storyService.updateStory(userId, storyId, request);
+
+        // then
+        verify(story).update(null, null, false);
+        assertThat(response.sourceImagesPrivate()).isFalse();
+    }
+
+    @Test
+    void 원본_사진_공개_설정을_전달하지_않으면_변경하지_않는다() {
+        // given
+        Long storyId = 12L;
+
+        StoryUpdateRequest request = new StoryUpdateRequest(
+                "수정된 내용",
+                null,
+                null
+        );
+
+        Story story = createMockStory(storyId);
+
+        when(story.getVisibility()).thenReturn(StoryVisibility.PUBLIC);
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.of(story));
+
+        when(story.getContent()).thenReturn("수정된 내용");
+        when(story.isSourceImagesPrivate()).thenReturn(true);
+
+        // when
+        StoryUpdateResponse response =
+                storyService.updateStory(userId, storyId, request);
+
+        // then
+        verify(story).update("수정된 내용", null, null);
+        assertThat(response.sourceImagesPrivate()).isTrue();
+    }
+
+
+
 
     @Test
     void 존재하지_않는_웹툰이면_등록에_실패한다() {
         // given
         StoryCreateRequest request = new StoryCreateRequest(
                 999L,
-                "테스트",
-                StoryVisibility.PUBLIC
+                "오늘은 초코랑 산책했어요!",
+                StoryVisibility.PUBLIC,
+                null
         );
 
         when(userRepository.findById(userId))
@@ -171,8 +312,9 @@ class StoryServiceTest {
         // given
         StoryCreateRequest request = new StoryCreateRequest(
                 webtoonId,
-                "다른 사람의 웹툰",
-                StoryVisibility.PUBLIC
+                "오늘은 초코랑 산책했어요!",
+                StoryVisibility.PUBLIC,
+                null
         );
 
         when(userRepository.findById(userId))
@@ -196,8 +338,9 @@ class StoryServiceTest {
         // given
         StoryCreateRequest request = new StoryCreateRequest(
                 webtoonId,
-                "테스트",
-                StoryVisibility.FRIENDS
+                "오늘은 초코랑 산책했어요!",
+                StoryVisibility.PUBLIC,
+                null
         );
 
         when(userRepository.findById(userId))
@@ -220,8 +363,9 @@ class StoryServiceTest {
         Long storyId = 12L;
 
         StoryUpdateRequest request = new StoryUpdateRequest(
-                "오늘 초코랑 공원에서 놀았어요!",
-                StoryVisibility.FRIENDS
+                "수정된 내용",
+                StoryVisibility.FRIENDS,
+                null
         );
 
         Story story = createMockStory(storyId);
@@ -244,8 +388,9 @@ class StoryServiceTest {
 
         // then
         verify(story).update(
-                "오늘 초코랑 공원에서 놀았어요!",
-                StoryVisibility.FRIENDS
+                request.content(),
+                request.visibility(),
+                request.sourceImagesPrivate()
         );
 
         verify(storyRepository).flush();
@@ -267,6 +412,7 @@ class StoryServiceTest {
 
         StoryUpdateRequest request = new StoryUpdateRequest(
                 "수정된 내용",
+                null,
                 null
         );
 
@@ -283,7 +429,7 @@ class StoryServiceTest {
                 storyService.updateStory(userId, storyId, request);
 
         // then
-        verify(story).update("수정된 내용", null);
+        verify(story).update("수정된 내용", null,null);
 
         assertThat(response.content()).isEqualTo("수정된 내용");
         assertThat(response.visibility()).isEqualTo("PUBLIC");
@@ -296,7 +442,8 @@ class StoryServiceTest {
 
         StoryUpdateRequest request = new StoryUpdateRequest(
                 null,
-                StoryVisibility.FRIENDS
+                StoryVisibility.FRIENDS,
+                null
         );
 
         Story story = createMockStory(storyId);
@@ -312,7 +459,7 @@ class StoryServiceTest {
                 storyService.updateStory(userId, storyId, request);
 
         // then
-        verify(story).update(null, StoryVisibility.FRIENDS);
+        verify(story).update(null, StoryVisibility.FRIENDS,null);
 
         assertThat(response.content()).isEqualTo("기존 내용");
         assertThat(response.visibility()).isEqualTo("FRIENDS");
@@ -324,8 +471,9 @@ class StoryServiceTest {
         Long storyId = 999L;
 
         StoryUpdateRequest request = new StoryUpdateRequest(
-                "수정 내용",
-                StoryVisibility.PUBLIC
+                "수정된 내용",
+                StoryVisibility.FRIENDS,
+                null
         );
 
         when(storyRepository.findById(storyId))
@@ -346,8 +494,9 @@ class StoryServiceTest {
         Long storyId = 12L;
 
         StoryUpdateRequest request = new StoryUpdateRequest(
-                "수정 내용",
-                StoryVisibility.PUBLIC
+                "수정된 내용",
+                StoryVisibility.FRIENDS,
+                null
         );
 
         Story story = mock(Story.class);
@@ -364,7 +513,7 @@ class StoryServiceTest {
                 storyService.updateStory(userId, storyId, request)
         ).isInstanceOf(CustomException.class);
 
-        verify(story, never()).update(any(), any());
+        verify(story, never()).update(any(), any(), any());
         verify(storyRepository, never()).flush();
         verifyNoInteractions(storageService);
     }
@@ -1388,4 +1537,198 @@ class StoryServiceTest {
         verify(storyRepository, never())
                 .existsAccessibleFriendStory(anyLong(), anyLong(), any());
     }
+
+
+    // ==========================================
+    // Issue #87 원본 사진 공개/비공개 조회 테스트
+    // ==========================================
+
+    @Test
+    void 전체_목록에서_원본_사진이_공개되면_URL을_반환한다() {
+        // given
+        Story story = createPublicListStory(14L);
+
+        WebtoonGeneration generation =
+                story.getWebtoon().getGeneration();
+
+        when(generation.getSourceImageUrls())
+                .thenReturn(List.of("source1", "source2", "source3"));
+
+        when(storyRepository.findPublicStoriesFirst(
+                eq(userId),
+                eq(StoryVisibility.PUBLIC),
+                any(PageRequest.class)
+        )).thenReturn(List.of(story));
+
+        when(storageService.presignGet("webtoon-key"))
+                .thenReturn("https://example.com/webtoon.png");
+
+        when(storageService.presignGet("source1"))
+                .thenReturn("https://example.com/source1.png");
+        when(storageService.presignGet("source2"))
+                .thenReturn("https://example.com/source2.png");
+        when(storageService.presignGet("source3"))
+                .thenReturn("https://example.com/source3.png");
+
+        // when
+        StoryListResponse response =
+                storyService.getAllStories(userId, null, 20);
+
+        // then
+        StoryListItemResponse item = response.stories().get(0);
+
+        assertThat(item.sourceImagesPrivate()).isFalse();
+        assertThat(item.sourceImageUrls()).containsExactly(
+                "https://example.com/source1.png",
+                "https://example.com/source2.png",
+                "https://example.com/source3.png"
+        );
+    }
+
+    @Test
+    void 전체_목록에서_원본_사진이_비공개면_빈_배열을_반환한다() {
+        // given
+        Story story = createPublicListStory(14L);
+
+        when(story.isSourceImagesPrivate()).thenReturn(true);
+
+        when(storyRepository.findPublicStoriesFirst(
+                eq(userId),
+                eq(StoryVisibility.PUBLIC),
+                any(PageRequest.class)
+        )).thenReturn(List.of(story));
+
+        when(storageService.presignGet("webtoon-key"))
+                .thenReturn("https://example.com/webtoon.png");
+
+        // when
+        StoryListResponse response =
+                storyService.getAllStories(userId, null, 20);
+
+        // then
+        StoryListItemResponse item = response.stories().get(0);
+
+        assertThat(item.sourceImagesPrivate()).isTrue();
+        assertThat(item.sourceImageUrls()).isEmpty();
+
+        verify(storageService, never()).presignGet("source1");
+        verify(storageService, never()).presignGet("source2");
+        verify(storageService, never()).presignGet("source3");
+    }
+
+    @Test
+    void 친구_목록에서_원본_사진이_비공개면_빈_배열을_반환한다() {
+        // given
+        Story story = createPublicListStory(14L);
+
+        when(story.isSourceImagesPrivate()).thenReturn(true);
+
+        when(storyRepository.findFriendStoriesFirst(
+                eq(userId),
+                eq(StoryVisibility.FRIENDS),
+                any(PageRequest.class)
+        )).thenReturn(List.of(story));
+
+        when(storageService.presignGet("webtoon-key"))
+                .thenReturn("https://example.com/webtoon.png");
+
+        // when
+        StoryListResponse response =
+                storyService.getFriendStories(userId, null, 20);
+
+        // then
+        StoryListItemResponse item = response.stories().get(0);
+
+        assertThat(item.sourceImagesPrivate()).isTrue();
+        assertThat(item.sourceImageUrls()).isEmpty();
+    }
+
+    @Test
+    void 상세_조회에서_원본_사진이_공개되면_URL을_반환한다() {
+        // given
+        Long storyId = 12L;
+
+        Story story = createPublicListStory(storyId);
+
+        WebtoonGeneration generation =
+                story.getWebtoon().getGeneration();
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.of(story));
+
+        when(story.getVisibility())
+                .thenReturn(StoryVisibility.PUBLIC);
+
+        when(generation.getSourceImageUrls())
+                .thenReturn(List.of("source1", "source2", "source3"));
+
+        when(storageService.presignGet("webtoon-key"))
+                .thenReturn("https://example.com/webtoon.png");
+
+        when(storageService.presignGet("source1"))
+                .thenReturn("https://example.com/source1.png");
+        when(storageService.presignGet("source2"))
+                .thenReturn("https://example.com/source2.png");
+        when(storageService.presignGet("source3"))
+                .thenReturn("https://example.com/source3.png");
+
+        // when
+        StoryListItemResponse response =
+                storyService.getStoryDetail(userId, storyId);
+
+        // then
+        assertThat(response.sourceImagesPrivate()).isFalse();
+        assertThat(response.sourceImageUrls()).containsExactly(
+                "https://example.com/source1.png",
+                "https://example.com/source2.png",
+                "https://example.com/source3.png"
+        );
+    }
+
+    @Test
+    void 작성자_본인도_원본_사진이_비공개면_빈_배열을_반환한다() {
+        // given
+        Long storyId = 12L;
+
+        Story story = mock(Story.class);
+        WebtoonGeneration generation = mock(WebtoonGeneration.class);
+        Pet pet = mock(Pet.class);
+
+        when(storyRepository.findById(storyId))
+                .thenReturn(Optional.of(story));
+
+        when(story.getUser()).thenReturn(user);
+        when(user.getId()).thenReturn(userId);
+
+        when(story.getId()).thenReturn(storyId);
+        when(story.isSourceImagesPrivate()).thenReturn(true);
+
+        when(story.getWebtoon()).thenReturn(webtoon);
+        when(webtoon.getImageUrl()).thenReturn("webtoon-key");
+        when(webtoon.getGeneration()).thenReturn(generation);
+
+        when(generation.getPet()).thenReturn(pet);
+        when(pet.getId()).thenReturn(3L);
+        when(pet.getName()).thenReturn("초코");
+
+        when(story.getCreatedAt())
+                .thenReturn(LocalDateTime.of(2026, 11, 10, 15, 30));
+
+        when(storageService.presignGet("webtoon-key"))
+                .thenReturn("https://example.com/webtoon.png");
+
+        // when
+        StoryListItemResponse response =
+                storyService.getStoryDetail(userId, storyId);
+
+        // then
+        assertThat(response.sourceImagesPrivate()).isTrue();
+        assertThat(response.sourceImageUrls()).isEmpty();
+
+        verifyNoInteractions(userBlockRepository);
+        verify(storageService, never()).presignGet("source1");
+        verify(storageService, never()).presignGet("source2");
+        verify(storageService, never()).presignGet("source3");
+    }
+
 }

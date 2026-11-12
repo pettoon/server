@@ -19,6 +19,10 @@ public record StoryCreateResponse(
         @Schema(description = "공개 범위", example = "PUBLIC")
         String visibility,
 
+        @Schema(description = "원본 사진 비공개 여부 (true: 비공개, false: 공개)",
+                example = "false")
+        Boolean sourceImagesPrivate,
+
         @Schema(description = "스토리 등록 일시",
                 example = "2026-10-23T17:30:00")
         String createdAt

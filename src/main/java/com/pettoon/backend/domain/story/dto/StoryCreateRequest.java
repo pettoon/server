@@ -24,7 +24,12 @@ public record StoryCreateRequest(
         @Schema(description = "공개 범위 (PUBLIC, FRIENDS)",
                 example = "PUBLIC",
                 requiredMode = Schema.RequiredMode.REQUIRED)
-        StoryVisibility visibility
+        StoryVisibility visibility,
+
+        @Schema(description = "원본 사진 비공개 여부 (true: 비공개, false: 공개, 생략 시 공개)",
+                example = "false",
+                defaultValue = "false")
+        Boolean sourceImagesPrivate
 
 ) {
 }
