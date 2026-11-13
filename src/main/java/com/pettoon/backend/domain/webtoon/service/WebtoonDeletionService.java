@@ -51,6 +51,8 @@ public class WebtoonDeletionService {
             for (WebtoonGeneration revision : revisions) {
                 files.add(revision.getResultImageUrl());
                 addAll(files, revision.getResultCutImageUrls());
+                // 선택하지 않고 남은 새 사진(원본 이미지 변경 수정에서 올린 사진)도 정리한다.
+                addAll(files, revision.getSourceImageUrls());
                 revision.clearFiles();
             }
         }
