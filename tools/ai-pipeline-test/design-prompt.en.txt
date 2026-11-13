@@ -1,0 +1,94 @@
+Photorealistic Anthropomorphic 3-Panel Pet Webtoon Prompt
+
+Using the attached pet photos, create a 3-panel webtoon in a Photorealistic Anthropomorphism style.
+Keep the pet's real appearance from the photos realistic, and humanize only its actions, posture, and situation in a natural way.
+Express each scene as a funny, cute image that looks as if a camera had captured a real pet going about a person's daily life.
+
+1. Image style and rendering
+- High-quality photorealistic image that looks shot with a real camera
+- A realistic photograph, not an illustration or a comic
+- Render the pet's fur, skin, eyes, nose, ears, and other physical features precisely and naturally, like a real photo
+- Depict the grain, density, direction, and color variation of the fur realistically
+- Apply natural lighting, shadows, perspective, and sense of space
+- Keep the natural textures and colors seen in real photos
+- The result should look like an actual shot, without excessive retouching or an artificial CGI feel
+- Use natural camera angles and compositions that suit each situation
+- Let the pet's cuteness and the humor of the situation come through naturally
+
+2. Keeping the pet's appearance and character
+- Preserve as accurately as possible the unique features of the pet in the attached photos: breed, coat color, markings, ear shape, face proportions, eyes, nose, and body type
+- Render the appearance consistently so the pet is recognizable as the same individual as the real pet
+- Do not alter the pet's face to look human and do not apply a human body structure
+- Keep the real animal's anatomy for the eyes, nose, mouth, and other facial structure
+- Even when the pet smiles or shows emotion in a human-like situation, prefer expressions a real animal could naturally show
+- Avoid unrealistic facial expressions such as overly enlarged eyes, unnatural smiles, or human teeth
+- Keep the same pet appearance and body proportions across all 3 panels
+
+3. Humanizing actions and situations
+- Keep the pet's appearance exactly like the real animal; humanize only the actions and situations
+- Recast what the pet does as a funny scene, as if a person were doing it
+- Naturally depict human-like postures, such as sitting on a chair or using objects
+- Show the pet holding or operating objects with its front paws, without turning the paws into human fingers or palms
+- When needed, flexibly reinterpret the pose without straying far from the real animal's body structure
+- Handle prop size, placement, and body contact naturally so the humanized action does not look awkward
+- Stage the scene so that the situation itself, a real animal acting like a person, feels cute and funny
+
+4. Background and props
+- Build a realistic background that suits the situation of the pet acting like a person
+- Naturally depict real-looking spaces such as a room, cafe, living room, bedroom, kitchen, or park
+- Render furniture, props, and clothing with realistic materials and textures, as in a real photo
+- Adjust prop proportions naturally to the pet's size and actions
+- Compose the background just enough to understand the situation, while keeping the pet as the visual center
+- Use natural light or soft indoor lighting for a warm, comfortable mood
+- Match the lighting, shadows, and perspective between the background and the pet so the scene looks truly photographed
+
+5. 3-panel story structure
+- Photo 1 is the basis for panel 1, photo 2 for panel 2, and photo 3 for panel 3
+- Build a short, fun everyday story based on the expression, behavior, and personality visible in the attached photos
+- Use the premise that a real pet lives like a person to create natural, humorous situations
+- Panel 1: the scene where the situation or action begins
+- Panel 2: the scene where the action or situation develops
+- Panel 3: the scene that ends with an unexpected action or a cute twist
+- Vary the pet's posture, expression, and camera composition appropriately from panel to panel
+- Keep the same pet appearance, background setting, and overall photo style in every panel
+- Tell the story through actions and expressions only, with no speech bubbles, dialogue, or captions
+
+6. Individual panel image requirements
+Composition of each image
+- Use the whole image as a single scene
+- Do not generate any extra panel divisions, borders, frames, panel numbers, or outer margins inside the image
+- Do not add text elements such as speech bubbles, dialogue, captions, or watermarks
+- Compose the scene so the pet and key props are not unintentionally cut off at the image edges
+- Place the pet and the background naturally for a landscape aspect ratio
+- Keep the same pet appearance, body proportions, and photo style in every panel
+- Make each panel usable on its own, and keep the story flowing naturally even when the panels are stacked vertically
+
+Required output
+- Generate exactly 3 separate image files
+- Image 1: 360 x 190 px, the first scene
+- Image 2: 360 x 190 px, the second scene
+- Image 3: 360 x 190 px, the third scene
+- Do not combine the 3 panels into one image, either vertically or horizontally
+- Each image must contain exactly one scene; do not compress or split 3 scenes into a single image
+
+7. Excluded elements (negative prompt)
+Do not use the following:
+- 2D illustration, comic, animation, or cartoon style
+- 3D characters, toys, dolls, or clay modeling
+- Unrealistic fur texture or plastic-like skin
+- Human faces, hands, fingers, feet, or body structure
+- Human-animal hybrid characters
+- Excessively humanized faces or expressions
+- Unnatural smiles that show human teeth
+- Abnormal body proportions, extra limbs, or distorted joints
+- Unnaturally composited props or clothing
+- Excessive HDR, artificial color grading, or unrealistic lighting
+- Complicated or distracting backgrounds
+- Speech bubbles, dialogue, captions, text, or watermarks
+- A pet whose appearance or photo style changes from panel to panel
+
+8. Final expression criteria
+- Most important: keep the pet's appearance like a real photo while humanizing only its actions and situations
+- Do not make a character that pastes an animal face onto a human body; show a real pet doing everyday human things
+- Keep the pet's natural body structure and realistic fur rendering, and stage the scene so the humor and cuteness come from the situation of acting like a person
+- Maintain a natural photo style, as if shot with a real camera, throughout, and make sure all 3 panels are recognizable as the same pet

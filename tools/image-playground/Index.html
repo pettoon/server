@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --text: #1c2024;
+      --muted: #687078;
+      --line: #dde1e6;
+      --accent: #3b6cf6;
+      --accent-text: #ffffff;
+      --danger: #c2362b;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #14161a;
+        --surface: #1d2025;
+        --text: #eceef1;
+        --muted: #9aa2ab;
+        --line: #343941;
+        --accent: #6c8dff;
+        --accent-text: #0e1116;
+        --danger: #ff7b6f;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 15px/1.5 -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; }
+    h1 { font-size: 20px; margin: 0 0 4px; }
+    .sub { color: var(--muted); margin: 0 0 20px; font-size: 13px; }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+    label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+    select, input, textarea {
+      width: 100%;
+      font: inherit;
+      color: var(--text);
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 9px 10px;
+    }
+    textarea { min-height: 120px; resize: vertical; margin-top: 12px; }
+    .field { margin-top: 0; }
+    .actions { display: flex; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+    button {
+      font: inherit;
+      border: 0;
+      border-radius: 8px;
+      padding: 10px 18px;
+      background: var(--accent);
+      color: var(--accent-text);
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button.ghost {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--line);
+      padding: 6px 12px;
+      font-weight: 500;
+      font-size: 13px;
+    }
+    .status { color: var(--muted); font-size: 13px; }
+    .status.error { color: var(--danger); }
+    .results { margin-top: 24px; display: grid; gap: 16px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .meta { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+    .cost { font-size: 13px; font-weight: 600; margin: -4px 0 8px; }
+    .prompt-text { white-space: pre-wrap; margin: 0 0 10px; }
+    .images { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+    .img-box { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); }
+    .img-box img { display: block; width: 100%; height: auto; cursor: zoom-in; }
+    .img-actions { padding: 6px 8px; display: flex; justify-content: flex-end; }
+    .note { margin-top: 8px; font-size: 13px; color: var(--muted); white-space: pre-wrap; }
+    .attach { margin-top: 12px; }
+    .attach-hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .dropzone {
+      border: 2px dashed var(--line);
+      border-radius: 10px;
+      padding: 14px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .dropzone.dragover { border-color: var(--accent); background: var(--bg); color: var(--text); }
+    .dropzone input { margin-top: 10px; }
+    kbd {
+      font: inherit; font-size: 12px; padding: 1px 5px;
+      border: 1px solid var(--line); border-radius: 4px; background: var(--bg);
+    }
+    .thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .thumb { position: relative; width: 72px; height: 72px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+    .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .thumb button {
+      position: absolute; top: 2px; right: 2px; width: 20px; height: 20px;
+      padding: 0; border-radius: 50%; font-size: 12px; line-height: 20px;
+      background: rgba(0, 0, 0, 0.65); color: #fff;
+    }
+    .overlay {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.82);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 10;
+    }
+    .overlay.show { display: flex; }
+    .overlay img { max-width: 100%; max-height: 100%; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>PETTOON 이미지 생성 테스트</h1>
+    <p class="sub">모델과 프롬프트를 고르면 생성된 이미지를 바로 확인할 수 있습니다. 결과는 이 창을 닫으면 사라지니 필요한 이미지는 저장하세요.</p>
+
+    <div class="panel">
+      <div class="row">
+        <div class="field">
+          <label for="accessCode">접근 코드</label>
+          <input id="accessCode" type="password" autocomplete="off" placeholder="전달받은 코드">
+        </div>
+        <div class="field">
+          <label for="model">모델</label>
+          <select id="model"></select>
+        </div>
+        <div class="field">
+          <label for="ratio">비율</label>
+          <select id="ratio"></select>
+        </div>
+        <div class="field" id="countField">
+          <label for="count">생성 장 수</label>
+          <select id="count">
+            <option value="1">1장</option>
+            <option value="2">2장</option>
+            <option value="3">3장</option>
+            <option value="4">4장</option>
+          </select>
+        </div>
+      </div>
+
+      <textarea id="prompt" maxlength="2000" placeholder="만들고 싶은 이미지를 설명하세요"></textarea>
+
+      <div class="attach">
+        <label for="files">참고 이미지 첨부 (선택)</label>
+        <div id="dropzone" class="dropzone">
+          <div>이미지를 여기로 끌어다 놓거나, <kbd>Ctrl</kbd> + <kbd>V</kbd>로 붙여넣거나, 아래에서 파일을 선택하세요.</div>
+          <input id="files" type="file" accept="image/png,image/jpeg,image/webp" multiple>
+        </div>
+        <div class="attach-hint">최대 4장. Nano Banana 계열 모델에서만 사용됩니다. 큰 이미지는 자동으로 줄여서 보냅니다.</div>
+        <div id="thumbs" class="thumbs"></div>
+      </div>
+
+      <div class="actions">
+        <button id="go" type="button" disabled>이미지 생성</button>
+        <span id="status" class="status" role="status" aria-live="polite">설정을 불러오는 중…</span>
+        <span id="spent" class="status"></span>
+      </div>
+    </div>
+
+    <div id="results" class="results"></div>
+  </div>
+
+  <div id="overlay" class="overlay" role="dialog" aria-label="이미지 크게 보기">
+    <img id="overlayImg" alt="">
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const state = { models: [], attachments: [], totalKrw: 0 };
+    const MAX_ATTACHMENTS = 4;
+    const MAX_SIDE = 1536; // 첨부 이미지의 긴 변 최대 픽셀
+    const MAX_FILE_BYTES = 15 * 1024 * 1024;
+
+    function store(key, value) {
+      try {
+        if (value === undefined) return sessionStorage.getItem(key);
+        sessionStorage.setItem(key, value);
+      } catch (e) { /* 저장소를 못 쓰는 환경에서는 무시 */ }
+      return null;
+    }
+
+    function setStatus(text, isError) {
+      const el = $('status');
+      el.textContent = text;
+      el.className = 'status' + (isError ? ' error' : '');
+    }
+
+    function init(config) {
+      state.models = config.models;
+      config.models.forEach(m => {
+        const opt = document.createElement('option');
+        opt.value = m.id;
+        opt.textContent = m.label;
+        $('model').appendChild(opt);
+      });
+      config.aspectRatios.forEach(r => {
+        const opt = document.createElement('option');
+        opt.value = r;
+        opt.textContent = r;
+        $('ratio').appendChild(opt);
+      });
+      $('accessCode').value = store('accessCode') || '';
+      $('go').disabled = false;
+      setStatus('');
+    }
+
+    function formatKrw(value) {
+      return Math.round(value).toLocaleString('ko-KR') + '원';
+    }
+
+    function costText(cost) {
+      const rate = cost.rate.toLocaleString('ko-KR') + '원/USD' + (cost.rateIsDefault ? ' 가정' : '');
+      return `예상 비용 약 ${formatKrw(cost.krw)} (US$${cost.usd.toFixed(4)}, ${cost.imageCount}장, 환율 ${rate})`;
+    }
+
+    function renderResult(req, res) {
+      const card = document.createElement('div');
+      card.className = 'card';
+
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      const attached = req.images && req.images.length ? ` · 첨부 ${req.images.length}장` : '';
+      meta.textContent = `${res.model} · ${req.aspectRatio}${attached} · 오늘 ${res.usedToday}/${res.dailyLimit}장 사용`;
+      card.appendChild(meta);
+
+      if (res.cost) {
+        const cost = document.createElement('div');
+        cost.className = 'cost';
+        cost.textContent = costText(res.cost);
+        card.appendChild(cost);
+        state.totalKrw += res.cost.krw;
+        $('spent').textContent = `이번 접속 누적 약 ${formatKrw(state.totalKrw)}`;
+      }
+
+      const p = document.createElement('p');
+      p.className = 'prompt-text';
+      p.textContent = req.prompt;
+      card.appendChild(p);
+
+      const grid = document.createElement('div');
+      grid.className = 'images';
+      res.images.forEach((img, i) => {
+        const src = `data:${img.mimeType};base64,${img.data}`;
+        const box = document.createElement('div');
+        box.className = 'img-box';
+
+        const el = document.createElement('img');
+        el.src = src;
+        el.alt = req.prompt.slice(0, 80);
+        el.addEventListener('click', () => {
+          $('overlayImg').src = src;
+          $('overlay').classList.add('show');
+        });
+        box.appendChild(el);
+
+        const bar = document.createElement('div');
+        bar.className = 'img-actions';
+        const link = document.createElement('a');
+        const ext = (img.mimeType.split('/')[1] || 'png').replace('jpeg', 'jpg');
+        link.href = src;
+        link.download = `pettoon-${Date.now()}-${i + 1}.${ext}`;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ghost';
+        btn.textContent = '저장';
+        link.appendChild(btn);
+        bar.appendChild(link);
+        box.appendChild(bar);
+        grid.appendChild(box);
+      });
+      card.appendChild(grid);
+
+      if (res.text) {
+        const note = document.createElement('div');
+        note.className = 'note';
+        note.textContent = res.text;
+        card.appendChild(note);
+      }
+      $('results').prepend(card);
+    }
+
+    // 파일을 읽어 긴 변 MAX_SIDE 이하의 JPEG로 줄입니다. (투명 배경은 흰색으로 채워집니다)
+    function resizeFile(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error(`${file.name} 파일을 읽지 못했습니다.`));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error(`${file.name} 이미지를 열지 못했습니다.`));
+          img.onload = () => {
+            const scale = Math.min(1, MAX_SIDE / Math.max(img.width, img.height));
+            const w = Math.max(1, Math.round(img.width * scale));
+            const h = Math.max(1, Math.round(img.height * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+            resolve({ name: file.name, mimeType: 'image/jpeg', data: dataUrl.split(',')[1], preview: dataUrl });
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function renderThumbs() {
+      const box = $('thumbs');
+      box.textContent = '';
+      state.attachments.forEach((a, i) => {
+        const wrap = document.createElement('div');
+        wrap.className = 'thumb';
+        const img = document.createElement('img');
+        img.src = a.preview;
+        img.alt = a.name;
+        wrap.appendChild(img);
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.textContent = '×';
+        del.setAttribute('aria-label', `${a.name} 첨부 삭제`);
+        del.addEventListener('click', () => {
+          state.attachments.splice(i, 1);
+          renderThumbs();
+        });
+        wrap.appendChild(del);
+        box.appendChild(wrap);
+      });
+    }
+
+    // 파일 선택, 드래그 앤 드롭, 붙여넣기가 모두 이 함수로 들어옵니다.
+    async function addFiles(files) {
+      const room = MAX_ATTACHMENTS - state.attachments.length;
+      if (files.length > Math.max(room, 0)) {
+        setStatus(`첨부 이미지는 최대 ${MAX_ATTACHMENTS}장입니다. ${Math.max(room, 0)}장만 추가했습니다.`, true);
+      }
+      for (const file of files.slice(0, Math.max(room, 0))) {
+        if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
+          setStatus(`${file.name}: PNG, JPEG, WebP만 첨부할 수 있습니다.`, true);
+          continue;
+        }
+        if (file.size > MAX_FILE_BYTES) {
+          setStatus(`${file.name}: 파일이 너무 큽니다. (최대 15MB)`, true);
+          continue;
+        }
+        try {
+          const item = await resizeFile(file);
+          // 읽는 동안 다른 추가 요청이 끝났을 수 있어서 한 번 더 확인합니다.
+          if (state.attachments.length >= MAX_ATTACHMENTS) break;
+          state.attachments.push(item);
+        } catch (err) {
+          setStatus(err.message, true);
+        }
+      }
+      renderThumbs();
+    }
+
+    async function onFilesChosen(e) {
+      const files = Array.from(e.target.files || []);
+      e.target.value = '';
+      await addFiles(files);
+    }
+
+    function hasFiles(e) {
+      return !!e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+    }
+
+    function setupDropAndPaste() {
+      const zone = $('dropzone');
+
+      zone.addEventListener('dragover', e => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        zone.classList.add('dragover');
+      });
+      zone.addEventListener('dragleave', e => {
+        if (!zone.contains(e.relatedTarget)) zone.classList.remove('dragover');
+      });
+      zone.addEventListener('drop', e => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        zone.classList.remove('dragover');
+        addFiles(Array.from(e.dataTransfer.files));
+      });
+
+      // 영역 밖에 놓았을 때 브라우저가 이미지를 새 탭으로 열지 않게 막습니다.
+      ['dragover', 'drop'].forEach(type => {
+        window.addEventListener(type, e => {
+          if (hasFiles(e) && !zone.contains(e.target)) e.preventDefault();
+        });
+      });
+
+      // 캡처하거나 복사한 이미지를 Ctrl+V로 붙여넣습니다. 글자 붙여넣기에는 영향이 없습니다.
+      document.addEventListener('paste', e => {
+        const files = Array.from((e.clipboardData && e.clipboardData.files) || [])
+          .filter(f => f.type.indexOf('image/') === 0);
+        if (!files.length) return;
+        e.preventDefault();
+        addFiles(files);
+      });
+    }
+
+    function generate() {
+      const req = {
+        accessCode: $('accessCode').value,
+        model: $('model').value,
+        aspectRatio: $('ratio').value,
+        count: $('count').value,
+        prompt: $('prompt').value.trim(),
+        images: state.attachments.map(a => ({ mimeType: a.mimeType, data: a.data })),
+      };
+      if (!req.accessCode) { setStatus('접근 코드를 입력하세요.', true); return; }
+      if (!req.prompt) { setStatus('프롬프트를 입력하세요.', true); return; }
+
+      store('accessCode', req.accessCode);
+      $('go').disabled = true;
+      setStatus('생성 중입니다. 10~30초 정도 걸릴 수 있습니다…');
+
+      google.script.run
+        .withSuccessHandler(res => {
+          $('go').disabled = false;
+          setStatus('');
+          renderResult(req, res);
+        })
+        .withFailureHandler(err => {
+          $('go').disabled = false;
+          setStatus((err && err.message) || '알 수 없는 오류가 발생했습니다.', true);
+        })
+        .generateImage(req);
+    }
+
+    $('files').addEventListener('change', onFilesChosen);
+    setupDropAndPaste();
+    $('go').addEventListener('click', generate);
+    $('overlay').addEventListener('click', () => $('overlay').classList.remove('show'));
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') $('overlay').classList.remove('show');
+    });
+
+    google.script.run
+      .withSuccessHandler(init)
+      .withFailureHandler(err => setStatus('설정을 불러오지 못했습니다: ' + ((err && err.message) || ''), true))
+      .getConfig();
+  </script>
+</body>
+</html>
