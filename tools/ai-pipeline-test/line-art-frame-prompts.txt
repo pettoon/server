@@ -1,0 +1,11 @@
+# 라인아트 현재 서버 값 (기준)
+Crude scribble doodle style: the world's most clumsy, wobbly lines, as if drawn with a mouse in MS Paint, looking almost like the pet but not quite, pixel-level amateur drawing on a plain white background, proudly sloppy.
+---
+# 라인아트 + 칸 테두리 금지(짧게)
+Crude scribble doodle style: the world's most clumsy, wobbly lines, as if drawn with a mouse in MS Paint, looking almost like the pet but not quite, pixel-level amateur drawing on a plain white background, proudly sloppy. Do not draw black frame lines or borders around the panels; separate the panels with plain white space only.
+---
+# 라인아트 + 칸 테두리 금지(강하게)
+Crude scribble doodle style: the world's most clumsy, wobbly lines, as if drawn with a mouse in MS Paint, looking almost like the pet but not quite, pixel-level amateur drawing on a plain white background, proudly sloppy. IMPORTANT: the panels have NO outline, NO frame and NO border of any kind. Each drawing floats directly on the white background and ends where the drawing ends, with nothing drawn along the edges of the panels. The only separation between panels is empty white space.
+---
+# 라인아트 + 칸 안쪽 여백
+Crude scribble doodle style: the world's most clumsy, wobbly lines, as if drawn with a mouse in MS Paint, looking almost like the pet but not quite, pixel-level amateur drawing on a plain white background, proudly sloppy. No panel frames or box outlines: leave a wide white margin around each drawing and draw nothing near the top and bottom edges of each panel.
