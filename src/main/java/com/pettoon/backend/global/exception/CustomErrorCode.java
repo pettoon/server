@@ -60,6 +60,7 @@ public enum CustomErrorCode {
     REVISION_ALREADY_USED(CONFLICT, 4017, "이 만화는 이미 한 번 수정했어요. 수정은 한 번만 가능해요."),
     REVISION_NOT_ALLOWED(CONFLICT, 4018, "수정한 결과는 다시 수정할 수 없어요."),
     REVISION_ALREADY_SELECTED(CONFLICT, 4019, "이미 선택을 마친 수정이에요."),
+    INAPPROPRIATE_PROMPT(UNPROCESSABLE_ENTITY, 4020, "상황 설명에 사용할 수 없는 표현이 있어요. 내용을 바꿔 다시 시도해주세요."),
 
     // Album (5xxx)
     ALBUM_NOT_FOUND(NOT_FOUND, 5001, "앨범을 찾을 수 없습니다."),

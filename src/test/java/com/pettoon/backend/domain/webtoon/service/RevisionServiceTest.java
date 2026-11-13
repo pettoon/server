@@ -26,6 +26,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.RejectedExecutionException;
 
@@ -55,6 +56,8 @@ class RevisionServiceTest {
     @Mock private GenerationGuard guard;
     @Mock private StorageService storageService;
     @Mock private GenerationJobRunner jobRunner;
+    @Mock private PromptGuard promptGuard;
+    @Mock private ReplacementPhotoChecker photoChecker;
     @Mock private PlatformTransactionManager transactionManager;
 
     private RevisionService service;
@@ -65,8 +68,8 @@ class RevisionServiceTest {
         // 2026-10-28 14:30 KST
         Clock clock = Clock.fixed(Instant.parse("2026-10-28T05:30:00Z"), ZoneId.of("Asia/Seoul"));
         service = new RevisionService(generationRepository, quotaService,
-                new GenerationQuotaProperties(2, 20, 10000, 25, 10), guard, storageService, jobRunner, clock,
-                transactionManager);
+                new GenerationQuotaProperties(2, 20, 10000, 25, 10), guard, storageService, jobRunner, promptGuard,
+                photoChecker, clock, transactionManager);
     }
 
     private WebtoonGeneration succeededParent() {
@@ -78,7 +81,11 @@ class RevisionServiceTest {
     }
 
     private static RevisionCreateRequest request(RevisionType type, int cutIndex) {
-        return new RevisionCreateRequest(type, cutIndex, " 창밖을 보고 있어요 ");
+        return new RevisionCreateRequest(type, cutIndex, " 창밖을 보고 있어요 ", null);
+    }
+
+    private static RevisionCreateRequest requestWithPhoto(RevisionType type, int cutIndex, String sourceImageKey) {
+        return new RevisionCreateRequest(type, cutIndex, " 창밖을 보고 있어요 ", sourceImageKey);
     }
 
     private void stubFilesExist() {
@@ -101,6 +108,22 @@ class RevisionServiceTest {
     private static void assertCode(Runnable action, CustomErrorCode code) {
         assertThatThrownBy(action::run).isInstanceOfSatisfying(CustomException.class, e ->
                 assertThat(e.getCustomErrorCode()).isEqualTo(code));
+    }
+
+    @Test
+    void 수정_설명이_부적절하면_수정_건을_저장하지_않고_거절한다() {
+        WebtoonGeneration parent = succeededParent();
+        when(generationRepository.findByIdAndUser_Id(6L, USER_ID)).thenReturn(Optional.of(parent));
+        stubFilesExist();
+        doThrow(new CustomException(CustomErrorCode.INAPPROPRIATE_PROMPT))
+                .when(promptGuard).check(USER_ID, " 창밖을 보고 있어요 ");
+
+        assertCode(() -> service.create(USER_ID, 6L, request(RevisionType.COMPLETED_RESULT, 1)),
+                CustomErrorCode.INAPPROPRIATE_PROMPT);
+
+        verify(generationRepository, never()).findUserForUpdate(any());
+        verify(generationRepository, never()).save(any());
+        verifyNoInteractions(jobRunner);
     }
 
     @Test
@@ -138,6 +161,82 @@ class RevisionServiceTest {
         assertThat(job.getValue().prompt()).contains("second image", "middle panel", "창밖을 보고 있어요");
         verify(guard).checkRate(USER_ID);
         verify(guard).checkBudget();
+    }
+
+    private static final String NEW_PHOTO = "dev/webtoon-source/1/new.jpg";
+
+    @Test
+    void 새_사진을_보내면_검사한_뒤_그_사진으로_작업을_예약하고_수정_건에_새_사진을_담는다() {
+        WebtoonGeneration parent = succeededParent();
+        when(generationRepository.findByIdAndUser_Id(6L, USER_ID)).thenReturn(Optional.of(parent));
+        stubFilesExist();
+        stubReserve(parent, 0, 0);
+
+        service.create(USER_ID, 6L, requestWithPhoto(RevisionType.SOURCE_IMAGE, 2, " " + NEW_PHOTO + " "));
+
+        verify(photoChecker).check(USER_ID, NEW_PHOTO, 2);
+        ArgumentCaptor<WebtoonGeneration> saved = ArgumentCaptor.forClass(WebtoonGeneration.class);
+        verify(generationRepository).save(saved.capture());
+        assertThat(saved.getValue().getSourceImageUrls()).containsExactly(NEW_PHOTO);
+        assertThat(parent.getSourceImageUrls()).as("선택하기 전에는 부모의 원본 사진을 바꾸지 않는다").isEqualTo(SOURCES);
+
+        ArgumentCaptor<GenerationJobRunner.RevisionJob> job = ArgumentCaptor.forClass(GenerationJobRunner.RevisionJob.class);
+        verify(jobRunner).submitRevision(job.capture());
+        assertThat(job.getValue().sourceKey()).isEqualTo(NEW_PHOTO);
+        assertThat(job.getValue().prompt()).contains("a new photo of the pet", "middle panel");
+    }
+
+    @Test
+    void 새_사진을_안_보내면_수정_건에_사진을_담지_않는다() {
+        WebtoonGeneration parent = succeededParent();
+        when(generationRepository.findByIdAndUser_Id(6L, USER_ID)).thenReturn(Optional.of(parent));
+        stubFilesExist();
+        stubReserve(parent, 0, 0);
+
+        service.create(USER_ID, 6L, requestWithPhoto(RevisionType.SOURCE_IMAGE, 1, "  "));
+
+        verifyNoInteractions(photoChecker);
+        ArgumentCaptor<WebtoonGeneration> saved = ArgumentCaptor.forClass(WebtoonGeneration.class);
+        verify(generationRepository).save(saved.capture());
+        assertThat(saved.getValue().getSourceImageUrls()).isEmpty();
+    }
+
+    @Test
+    void 완성된_결과에서_수정에_새_사진을_보내면_400이다() {
+        when(generationRepository.findByIdAndUser_Id(6L, USER_ID)).thenReturn(Optional.of(succeededParent()));
+
+        assertCode(() -> service.create(USER_ID, 6L, requestWithPhoto(RevisionType.COMPLETED_RESULT, 1, NEW_PHOTO)),
+                CustomErrorCode.INVALID_INPUT);
+
+        verifyNoInteractions(photoChecker, jobRunner);
+        verify(generationRepository, never()).save(any());
+    }
+
+    @Test
+    void 이미_쓰는_원본_사진을_새_사진으로_보내면_400이다() {
+        when(generationRepository.findByIdAndUser_Id(6L, USER_ID)).thenReturn(Optional.of(succeededParent()));
+
+        assertCode(() -> service.create(USER_ID, 6L, requestWithPhoto(RevisionType.SOURCE_IMAGE, 1, SOURCES.get(2))),
+                CustomErrorCode.INVALID_INPUT);
+
+        verifyNoInteractions(photoChecker, jobRunner);
+        verify(generationRepository, never()).save(any());
+    }
+
+    @Test
+    void 새_사진이_동물_사진이_아니면_수정_건을_저장하지_않고_거절한다() {
+        WebtoonGeneration parent = succeededParent();
+        when(generationRepository.findByIdAndUser_Id(6L, USER_ID)).thenReturn(Optional.of(parent));
+        stubFilesExist();
+        doThrow(new CustomException(CustomErrorCode.NOT_ANIMAL_PHOTO, Map.of("invalidCuts", List.of(2))))
+                .when(photoChecker).check(USER_ID, NEW_PHOTO, 2);
+
+        assertCode(() -> service.create(USER_ID, 6L, requestWithPhoto(RevisionType.SOURCE_IMAGE, 2, NEW_PHOTO)),
+                CustomErrorCode.NOT_ANIMAL_PHOTO);
+
+        verify(generationRepository, never()).findUserForUpdate(any());
+        verify(generationRepository, never()).save(any());
+        verifyNoInteractions(jobRunner);
     }
 
     @Test

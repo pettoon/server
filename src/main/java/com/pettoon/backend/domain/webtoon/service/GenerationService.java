@@ -71,6 +71,7 @@ public class GenerationService {
     private final AnimalClassifier animalClassifier;
     private final GenerationJobRunner jobRunner;
     private final StylePromptResolver stylePromptResolver;
+    private final PromptGuard promptGuard;
     private final Clock clock;
     private final TransactionTemplate transaction;
     private final Semaphore prepareGate = new Semaphore(PREPARE_PERMITS);
@@ -87,6 +88,7 @@ public class GenerationService {
                              AnimalClassifier animalClassifier,
                              GenerationJobRunner jobRunner,
                              StylePromptResolver stylePromptResolver,
+                             PromptGuard promptGuard,
                              Clock clock,
                              PlatformTransactionManager transactionManager) {
         this.fileService = fileService;
@@ -101,6 +103,7 @@ public class GenerationService {
         this.animalClassifier = animalClassifier;
         this.jobRunner = jobRunner;
         this.stylePromptResolver = stylePromptResolver;
+        this.promptGuard = promptGuard;
         this.clock = clock;
         this.transaction = new TransactionTemplate(transactionManager);
     }
@@ -124,6 +127,8 @@ public class GenerationService {
 
         guard.checkRate(userId);
         guard.checkBudget();
+        // 비용이 드는 사진 판별·이미지 생성 전에 상황 설명을 검사한다
+        promptGuard.check(userId, story);
 
         Prepared prepared = prepareImages(keys);
         requireAnimalPhotos(prepared.classifyJpeg());

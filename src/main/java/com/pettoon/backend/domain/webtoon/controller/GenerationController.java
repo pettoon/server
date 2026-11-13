@@ -69,13 +69,18 @@ public class GenerationController {
             description = "완성된 생성 건의 컷 하나(cutIndex)를 새 내용(prompt)으로 다시 만듭니다. 생성 건당 1회만 가능하고 "
                     + "하루·월 횟수에 포함됩니다. revisionType이 SOURCE_IMAGE(원본 이미지 변경 후 수정)이면 그 컷의 원본 "
                     + "사진을, COMPLETED_RESULT(완성된 결과에서 수정)이면 완성된 결과만 AI에 보냅니다. "
+                    + "SOURCE_IMAGE에서 사진을 새로 올렸다면(B-2 WEBTOON_SOURCE) sourceImageKey로 보내면 그 사진으로 다시 그리고, "
+                    + "수정 후(POST /{revisionId}/select, AFTER)를 고르면 그 컷의 원본 사진이 새 사진으로 바뀝니다. "
                     + "새 generationId를 돌려주고, 앞의 생성 폴링(GET /webtoon-generations/{id})으로 결과를 받습니다. "
                     + "다른 두 컷은 그대로이고 고친 컷만 바뀐 3컷이 결과로 옵니다."
     )
     @ApiResponse(responseCode = "200", description = "수정 시작 (status=PROCESSING)")
-    @ApiResponse(responseCode = "400", description = "잘못된 입력")
+    @ApiResponse(responseCode = "400", description = "잘못된 입력, 새 사진을 COMPLETED_RESULT와 함께 보냄, 이미 쓰는 원본 사진을 보냄, "
+            + "내 사진이 아닌 키·올라오지 않은 사진(1006), 읽을 수 없는 사진")
     @ApiResponse(responseCode = "404", description = "내 생성 건이 아님 (4011)")
     @ApiResponse(responseCode = "409", description = "완성 전(4013), 이미 수정함(4017), 수정한 결과는 다시 수정 불가(4018)")
+    @ApiResponse(responseCode = "422", description = "새 사진이 동물 사진이 아님 (4002, data.invalidCuts), 수정 설명에 사용할 수 없는 표현이 있음 (4020)")
+    @ApiResponse(responseCode = "502", description = "새 사진을 확인하지 못함 (4010)")
     @ApiResponse(responseCode = "429", description = "하루(4003)·월(4004) 한도 초과 또는 단시간 과다 요청(4005)")
     @ApiResponse(responseCode = "503", description = "서비스 월 예산 초과(4006) 또는 처리 대기열이 가득 참(4009)")
     @PostMapping("/{generationId}/revisions")
@@ -129,7 +134,7 @@ public class GenerationController {
     @ApiResponse(responseCode = "200", description = "생성 시작 (status=PROCESSING)")
     @ApiResponse(responseCode = "400", description = "잘못된 입력, 내 사진이 아닌 키, 읽을 수 없는 사진")
     @ApiResponse(responseCode = "404", description = "반려동물이 등록되지 않음 (4007), 바꿀 만화가 내 만화가 아님 (4001)")
-    @ApiResponse(responseCode = "422", description = "동물 사진이 아닌 컷이 있음 (4002, data.invalidCuts)")
+    @ApiResponse(responseCode = "422", description = "동물 사진이 아닌 컷이 있음 (4002, data.invalidCuts), 상황 설명에 사용할 수 없는 표현이 있음 (4020)")
     @ApiResponse(responseCode = "429", description = "하루(4003)·월(4004) 한도 초과 또는 단시간 과다 요청(4005)")
     @ApiResponse(responseCode = "503", description = "서비스 월 예산 초과(4006) 또는 처리 대기열이 가득 참(4009)")
     @PostMapping

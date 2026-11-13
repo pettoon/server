@@ -65,28 +65,34 @@ public class StoryService {
                         CustomErrorCode.WEBTOON_NOT_FOUND
                 ));
 
-        // 3. 스토리 생성
+        // 3. 원본 사진 비공개 여부 (기본값 false = 공개)
+        boolean sourceImagesPrivate =
+                Boolean.TRUE.equals(request.sourceImagesPrivate());
+
+        // 4. 스토리 생성
         Story story = Story.create(
                 user,
                 webtoon,
                 request.content(),
-                request.visibility()
+                request.visibility(),
+                sourceImagesPrivate
         );
 
-        // 4. 스토리 저장
+        // 5. 스토리 저장
         Story savedStory = storyRepository.save(story);
 
-        // 5. 웹툰 이미지 URL 변환
+        // 6. 웹툰 이미지 URL 변환
         String imageUrl = storageService.presignGet(
                 webtoon.getImageUrl()
         );
 
-        // 6. 응답 DTO 반환
+        // 7. 응답 DTO 반환
         return new StoryCreateResponse(
                 savedStory.getId(),
                 webtoon.getId(),
                 imageUrl,
                 savedStory.getVisibility().name(),
+                savedStory.isSourceImagesPrivate(),
                 savedStory.getCreatedAt().toString()
         );
     }
@@ -114,7 +120,8 @@ public class StoryService {
         // 3. 스토리 수정
         story.update(
                 request.content(),
-                request.visibility()
+                request.visibility(),
+                request.sourceImagesPrivate()
         );
 
         // 변경 사항을 DB에 반영하고 updatedAt 갱신
@@ -134,6 +141,7 @@ public class StoryService {
                 imageUrl,
                 story.getContent(),
                 story.getVisibility().name(),
+                story.isSourceImagesPrivate(),
                 story.getUpdatedAt().toString()
         );
     }
@@ -340,6 +348,100 @@ public class StoryService {
     }
 
     @Transactional(readOnly = true)
+    public StoryListItemResponse getStoryDetail(Long userId, Long storyId) {
+
+        // 1. 스토리 조회
+        Story story = storyRepository.findById(storyId)
+                .orElseThrow(() -> new CustomException(
+                        CustomErrorCode.STORY_NOT_FOUND
+                ));
+
+        Long storyAuthorId = story.getUser().getId();
+
+        // 2. 작성자 본인이 아닌 경우 접근 권한 검증
+        if (!storyAuthorId.equals(userId)) {
+
+            // 차단 관계 확인
+            boolean isBlocked = userBlockRepository
+                    .existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
+                            userId,
+                            storyAuthorId,
+                            storyAuthorId,
+                            userId
+                    );
+
+            if (isBlocked) {
+                throw new CustomException(CustomErrorCode.STORY_NOT_FOUND);
+            }
+
+            // 친구 공개 스토리 접근 권한 확인
+            if (story.getVisibility() == StoryVisibility.FRIENDS) {
+
+                boolean canView = storyRepository.existsAccessibleFriendStory(
+                        userId,
+                        storyId,
+                        StoryVisibility.FRIENDS
+                );
+
+                if (!canView) {
+                    throw new CustomException(CustomErrorCode.STORY_NOT_FOUND);
+                }
+            } else if (story.getVisibility() != StoryVisibility.PUBLIC) {
+                throw new CustomException(CustomErrorCode.STORY_NOT_FOUND);
+            }
+        }
+
+        // 3. 웹툰 및 반려동물 조회
+        Webtoon webtoon = story.getWebtoon();
+        Pet pet = webtoon.getGeneration().getPet();
+
+        // 4. 웹툰 이미지 URL 변환
+        String imageUrl = storageService.presignGet(
+                webtoon.getImageUrl()
+        );
+
+        // 5. 반려동물 프로필 이미지 URL 변환
+        String profileImageUrl = pet.getProfileImageKey() == null
+                ? null
+                : storageService.presignGet(
+                pet.getProfileImageKey()
+        );
+
+        // 6. 좋아요 수 조회
+        int likeCount = Math.toIntExact(
+                storyLikeRepository.countByStory_Id(storyId)
+        );
+
+        // 7. 댓글 수 조회
+        int commentCount = Math.toIntExact(
+                storyCommentRepository.countByStory_Id(storyId)
+        );
+
+        // 8. 현재 사용자의 좋아요 여부
+        boolean isLiked = storyLikeRepository
+                .existsByStory_IdAndUser_Id(storyId, userId);
+
+
+        // 9. 응답 DTO 반환
+        return new StoryListItemResponse(
+                story.getId(),
+                storyAuthorId,
+                pet.getId(),
+                pet.getName(),
+                profileImageUrl,
+                imageUrl,
+                story.isSourceImagesPrivate(),
+                getSourceImageUrls(story),
+                story.getContent(),
+                likeCount,
+                commentCount,
+                isLiked,
+                story.getCreatedAt().toString()
+        );
+
+    }
+
+    @Transactional(readOnly = true)
     public StoryListResponse getAllStories(
             Long userId,
             Long cursor,
@@ -445,6 +547,7 @@ public class StoryService {
                                     userId
                             );
 
+
                     return new StoryListItemResponse(
                             story.getId(),
                             story.getUser().getId(),
@@ -452,6 +555,8 @@ public class StoryService {
                             pet.getName(),
                             profileImageUrl,
                             imageUrl,
+                            story.isSourceImagesPrivate(),
+                            getSourceImageUrls(story),
                             story.getContent(),
                             likeCount,
                             Math.toIntExact(
@@ -460,6 +565,7 @@ public class StoryService {
                             isLiked,
                             story.getCreatedAt().toString()
                     );
+
                 })
                 .toList();
 
@@ -582,6 +688,7 @@ public class StoryService {
                                     userId
                             );
 
+
                     return new StoryListItemResponse(
                             story.getId(),
                             story.getUser().getId(),
@@ -589,12 +696,15 @@ public class StoryService {
                             pet.getName(),
                             profileImageUrl,
                             imageUrl,
+                            story.isSourceImagesPrivate(),
+                            getSourceImageUrls(story),
                             story.getContent(),
                             likeCount,
                             commentCount,
                             isLiked,
                             story.getCreatedAt().toString()
                     );
+
                 })
                 .toList();
 
@@ -958,6 +1068,29 @@ public class StoryService {
         );
     }
 
+    private List<String> getSourceImageUrls(Story story) {
+
+        // 1. 원본 사진 비공개라면 빈 목록 반환
+        if (story.isSourceImagesPrivate()) {
+            return List.of();
+        }
+
+        // 2. 웹툰 생성에 사용한 원본 사진 조회
+        Webtoon webtoon = story.getWebtoon();
+
+        List<String> sourceImageKeys =
+                webtoon.getGeneration().getSourceImageUrls();
+
+        // 3. 원본 사진이 없다면 빈 목록 반환
+        if (sourceImageKeys == null || sourceImageKeys.isEmpty()) {
+            return List.of();
+        }
+
+        // 4. 원본 사진 파일 키를 접근 가능한 URL로 변환
+        return sourceImageKeys.stream()
+                .map(storageService::presignGet)
+                .toList();
+    }
 
 
 }

@@ -19,6 +19,13 @@ public record StoryUpdateRequest(
                 description = "수정할 공개 범위 (PUBLIC, FRIENDS)",
                 example = "FRIENDS"
         )
-        StoryVisibility visibility
+        StoryVisibility visibility,
+
+        @Schema(
+                description = "원본 사진 비공개 여부 (true: 비공개, false: 공개, 생략 시 기존 설정 유지)",
+                example = "true"
+        )
+        Boolean sourceImagesPrivate
+
 ) {
 }

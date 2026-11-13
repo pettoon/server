@@ -2,12 +2,10 @@
 package com.pettoon.backend.domain.story.dto;
 
 import com.pettoon.backend.domain.story.entity.StoryVisibility;
-
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
 import jakarta.validation.ConstraintViolation;
-
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -36,9 +34,10 @@ class StoryCreateRequestTest {
     void 내용이_100자를_초과하면_검증에_실패한다() {
         // given
         StoryCreateRequest request = new StoryCreateRequest(
-                17L,
+                12L,
                 "가".repeat(101),
-                StoryVisibility.PUBLIC
+                StoryVisibility.PUBLIC,
+                false
         );
 
         // when
@@ -55,9 +54,10 @@ class StoryCreateRequestTest {
     void 공개_범위가_없으면_검증에_실패한다() {
         // given
         StoryCreateRequest request = new StoryCreateRequest(
-                17L,
-                "오늘 콩이랑 산책했어요!",
-                null
+                12L,
+                "오늘은 초코랑 산책했어요!",
+                null,
+                false
         );
 
         // when
