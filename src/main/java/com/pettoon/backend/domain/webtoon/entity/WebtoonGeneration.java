@@ -107,6 +107,15 @@ public class WebtoonGeneration extends BaseEntity {
      */
     public static WebtoonGeneration createRevision(WebtoonGeneration parent, int targetCut, String prompt,
                                                    LocalDateTime aiRequestedAt) {
+        return createRevision(parent, targetCut, prompt, aiRequestedAt, null);
+    }
+
+    /**
+     * 원본 이미지 변경 수정에서 새 사진을 올린 경우. 새 사진의 키를 source_image_urls에 한 개 담아 두었다가,
+     * 수정 후(E-2)를 고르면 부모의 그 컷 원본 사진을 이 사진으로 바꾸고, 수정 전을 고르면 지운다.
+     */
+    public static WebtoonGeneration createRevision(WebtoonGeneration parent, int targetCut, String prompt,
+                                                   LocalDateTime aiRequestedAt, String newSourceImageKey) {
         WebtoonGeneration revision = new WebtoonGeneration();
         revision.user = parent.user;
         revision.pet = parent.pet;
@@ -115,6 +124,9 @@ public class WebtoonGeneration extends BaseEntity {
         revision.prompt = prompt;
         revision.style = parent.style;
         revision.sourceImageUrls = new java.util.ArrayList<>();
+        if (newSourceImageKey != null) {
+            revision.sourceImageUrls.add(newSourceImageKey);
+        }
         revision.status = PROCESSING;
         revision.kind = KIND_REVISION;
         revision.recordDate = parent.recordDate;
@@ -126,6 +138,23 @@ public class WebtoonGeneration extends BaseEntity {
     public void replaceResult(String mergedKey, List<String> cutKeys) {
         this.resultImageUrl = mergedKey;
         this.resultCutImageUrls = new java.util.ArrayList<>(cutKeys);
+    }
+
+    /** 컷 수정(E-2)에서 수정 후를 골랐을 때, 그 컷(1~3)의 원본 사진을 새 사진으로 바꾼다. 부모(처음 생성 건)에서 쓴다. */
+    public void replaceSourceImage(int cutIndex, String newSourceImageKey) {
+        List<String> replaced = new java.util.ArrayList<>(sourceImageUrls);
+        replaced.set(cutIndex - 1, newSourceImageKey);
+        this.sourceImageUrls = replaced;
+    }
+
+    /** 수정 건이 새로 올린 사진을 갖고 있는지. 원본 이미지 변경 수정에서 새 사진을 보낸 경우다. */
+    public boolean hasNewSourceImage() {
+        return isRevision() && sourceImageUrls != null && !sourceImageUrls.isEmpty();
+    }
+
+    /** 새 사진의 주인이 부모로 넘어갔을 때 수정 건에서는 비운다. 한 파일을 두 행이 가리키지 않게 한다. */
+    public void clearSourceImages() {
+        this.sourceImageUrls = new java.util.ArrayList<>();
     }
 
     public boolean isRevision() {

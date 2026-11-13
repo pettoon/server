@@ -33,6 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class RevisionSelectService {
 
+    private static final int CUT_COUNT = 3;
+
     private final WebtoonGenerationRepository generationRepository;
     private final WebtoonRepository webtoonRepository;
     private final WebtoonService webtoonService;
@@ -88,6 +90,14 @@ public class RevisionSelectService {
         webtoonRepository.findByGeneration_Id(parent.getId())
                 .ifPresent(webtoon -> webtoon.changeImage(revision.getResultImageUrl()));
 
+        // 새 사진으로 고쳤다면 그 컷의 원본 사진도 새 사진으로 바꾼다. 상세·스토리의 원본 이미지가 이 값을 따라간다.
+        if (revision.hasNewSourceImage() && parent.getSourceImageUrls() != null
+                && parent.getSourceImageUrls().size() == CUT_COUNT) {
+            oldFiles.add(parent.getSourceImageUrls().get(revision.getTargetCut() - 1));
+            parent.replaceSourceImage(revision.getTargetCut(), revision.getSourceImageUrls().get(0));
+            revision.clearSourceImages();
+        }
+
         storageCleaner.deleteAfterCommit(oldFiles);
     }
 
@@ -97,6 +107,10 @@ public class RevisionSelectService {
         files.add(revision.getResultImageUrl());
         if (revision.getResultCutImageUrls() != null) {
             files.addAll(revision.getResultCutImageUrls());
+        }
+        // 새로 올린 사진도 쓰지 않으므로 지운다. (이 만화의 원래 원본 사진과는 다른 파일임을 E-1에서 확인했다)
+        if (revision.hasNewSourceImage()) {
+            files.addAll(revision.getSourceImageUrls());
         }
         revision.clearFiles();
         storageCleaner.deleteAfterCommit(files);

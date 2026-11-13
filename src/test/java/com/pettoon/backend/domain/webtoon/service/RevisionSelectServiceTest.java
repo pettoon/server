@@ -90,6 +90,51 @@ class RevisionSelectServiceTest {
         assertThat(revision.getResultImageUrl()).as("수정본 행은 같은 파일을 그대로 가리킨다").isEqualTo("new/merged.png");
     }
 
+    /** 새 사진을 올려 고친 수정 건(2번 컷)으로 바꿔 끼운다. */
+    private WebtoonGeneration useRevisionWithNewPhoto() {
+        WebtoonGeneration withPhoto = WebtoonGeneration.createRevision(parent, 2, "창밖",
+                LocalDateTime.of(2026, 10, 28, 14, 0), "new-photo");
+        ReflectionTestUtils.setField(withPhoto, "id", 55L);
+        withPhoto.markSucceeded(NEW_FILES.get(0), NEW_FILES.subList(1, 4));
+        when(generationRepository.findByIdAndUserIdForUpdate(55L, USER_ID)).thenReturn(Optional.of(withPhoto));
+        return withPhoto;
+    }
+
+    @Test
+    void 새_사진으로_고친_수정에서_수정_후를_고르면_그_컷의_원본_사진을_새_사진으로_바꾸고_옛_사진을_지운다() {
+        WebtoonGeneration withPhoto = useRevisionWithNewPhoto();
+
+        service.select(USER_ID, 55L, RevisionChoice.AFTER);
+
+        assertThat(parent.getSourceImageUrls()).containsExactly("s1", "new-photo", "s3");
+        assertThat(withPhoto.getSourceImageUrls()).as("새 사진의 주인은 부모로 넘어간다").isEmpty();
+        assertThat(deletedFiles(1)).containsExactlyInAnyOrder(
+                "old/merged.png", "old/c1.png", "old/c2.png", "old/c3.png", "s2");
+    }
+
+    @Test
+    void 새_사진으로_고친_수정에서_수정_후를_다시_보내도_원본_사진을_다시_바꾸지_않는다() {
+        useRevisionWithNewPhoto();
+        service.select(USER_ID, 55L, RevisionChoice.AFTER);
+
+        service.select(USER_ID, 55L, RevisionChoice.AFTER);
+
+        assertThat(parent.getSourceImageUrls()).containsExactly("s1", "new-photo", "s3");
+        verify(storageCleaner, org.mockito.Mockito.times(1)).deleteAfterCommit(anyCollection());
+    }
+
+    @Test
+    void 새_사진으로_고친_수정에서_수정_전을_고르면_새_사진도_지우고_원본_사진은_그대로_둔다() {
+        WebtoonGeneration withPhoto = useRevisionWithNewPhoto();
+
+        service.select(USER_ID, 55L, RevisionChoice.BEFORE);
+
+        assertThat(parent.getSourceImageUrls()).containsExactly("s1", "s2", "s3");
+        assertThat(deletedFiles(1)).containsExactlyInAnyOrder(
+                "new/merged.png", "new/c1.png", "new/c2.png", "new/c3.png", "new-photo");
+        assertThat(withPhoto.getSourceImageUrls()).isEmpty();
+    }
+
     @Test
     void 저장된_만화면_만화_이미지도_바꾸고_갱신된_상세를_돌려준다() {
         Webtoon webtoon = Webtoon.create(parent, user, OLD_FILES.get(0), "글", List.of(), LocalDate.of(2026, 10, 28));

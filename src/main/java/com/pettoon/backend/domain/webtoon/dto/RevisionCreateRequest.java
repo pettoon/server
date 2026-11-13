@@ -11,6 +11,8 @@ import jakarta.validation.constraints.Size;
  * @param revisionType 수정 유형
  * @param cutIndex     다시 만들 컷 번호(1~3). 원본 이미지 변경 수정이면 고른 원본 사진에 해당하는 컷
  * @param prompt       어떻게 고칠지 한 줄 설명(최대 100자). 최종 UI에서 입력 전에는 `다음`이 비활성이라 필수로 본다.
+ * @param sourceImageKey 원본 이미지 변경 수정에서 새로 올린 사진의 fileKey(B-2, WEBTOON_SOURCE). 없으면 만화를 만들 때 올린
+ *                       그 컷의 원본 사진을 쓴다. 수정 후(E-2)를 고르면 그 컷의 원본 사진이 이 사진으로 바뀐다.
  */
 public record RevisionCreateRequest(
         @Schema(description = "SOURCE_IMAGE(원본 이미지 변경 후 수정) 또는 COMPLETED_RESULT(완성된 결과에서 수정)", example = "SOURCE_IMAGE")
@@ -26,6 +28,12 @@ public record RevisionCreateRequest(
         @Schema(description = "어떻게 고칠지 설명(최대 100자)", example = "창밖을 보고 있어요")
         @NotBlank(message = "수정 내용은 필수입니다.")
         @Size(max = 100, message = "수정 내용은 100자 이하여야 합니다.")
-        String prompt
+        String prompt,
+
+        @Schema(description = "새로 올린 사진의 fileKey. SOURCE_IMAGE(원본 이미지 변경 후 수정)일 때만 보낼 수 있고, "
+                + "POST /api/files/presigned-url(purpose=WEBTOON_SOURCE)로 받은 값. 생략하면 만화를 만들 때 올린 원본 사진을 씀",
+                example = "dev/webtoon-source/2/a1b2.jpg", nullable = true)
+        @Size(max = 300, message = "사진 정보가 올바르지 않습니다.")
+        String sourceImageKey
 ) {
 }
