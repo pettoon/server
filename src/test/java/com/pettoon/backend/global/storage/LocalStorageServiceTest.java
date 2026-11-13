@@ -15,7 +15,7 @@ class LocalStorageServiceTest {
     Path tempDir;
 
     private LocalStorageService service() {
-        return new LocalStorageService(new StorageProperties("local", tempDir.toString(), "b", "r", 60));
+        return new LocalStorageService(new StorageProperties("local", tempDir.toString(), "b", "r", 60, 30));
     }
 
     @Test
