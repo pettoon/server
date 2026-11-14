@@ -12,6 +12,7 @@ import com.pettoon.backend.domain.story.repository.StoryRepository;
 import com.pettoon.backend.domain.user.dto.UserProfileResponse;
 import com.pettoon.backend.domain.user.entity.User;
 import com.pettoon.backend.domain.user.repository.UserRepository;
+import com.pettoon.backend.domain.webtoon.entity.Webtoon;
 import com.pettoon.backend.global.exception.CustomException;
 import com.pettoon.backend.global.storage.StorageService;
 import org.junit.jupiter.api.BeforeEach;
@@ -108,6 +109,35 @@ class UserProfileServiceTest {
         verify(storyRepository).findProfileStoriesFirst(
                 eq(2L), eq(true), eq(StoryVisibility.PUBLIC), any(PageRequest.class)
         );
+    }
+
+    @Test
+    void 프로필은_스토리_만화와_프로필_사진에_축소본_주소를_쓴다() {
+        stubProfile(2L);
+        when(pet.getGender()).thenReturn(PetGender.MALE);
+        when(pet.getProfileImageKey()).thenReturn("pets/a.jpg");
+        when(pet.getProfileThumbnailKey()).thenReturn("pets/a-thumb.jpg");
+
+        Story story = mock(Story.class);
+        Webtoon webtoon = mock(Webtoon.class);
+        when(story.getId()).thenReturn(7L);
+        when(story.getWebtoon()).thenReturn(webtoon);
+        when(story.getCreatedAt()).thenReturn(java.time.LocalDateTime.of(2026, 11, 10, 15, 30));
+        when(webtoon.getImageUrl()).thenReturn("dev/webtoon-result/2/7/merged.png");
+        when(webtoon.getThumbnailKey()).thenReturn("dev/webtoon-result/2/7/merged-thumb.jpg");
+
+        when(storyRepository.findProfileStoriesFirst(
+                eq(2L), eq(false), eq(StoryVisibility.PUBLIC), any(PageRequest.class)
+        )).thenReturn(List.of(story));
+        when(storageService.presignGet("dev/webtoon-result/2/7/merged-thumb.jpg")).thenReturn("https://s/story-thumb");
+        when(storageService.presignGet("pets/a-thumb.jpg")).thenReturn("https://s/avatar-thumb");
+
+        UserProfileResponse response = userProfileService.getUserProfile(1L, 2L, null, 10);
+
+        assertThat(response.stories().get(0).imageUrl()).isEqualTo("https://s/story-thumb");
+        assertThat(response.profileImageUrl()).isEqualTo("https://s/avatar-thumb");
+        verify(storageService, never()).presignGet("dev/webtoon-result/2/7/merged.png");
+        verify(storageService, never()).presignGet("pets/a.jpg");
     }
 
     @Test

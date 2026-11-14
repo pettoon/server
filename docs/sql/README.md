@@ -4,6 +4,16 @@
 
 > **이 SQL은 아직 어떤 DB에도 실행하지 않았고, PostgreSQL에서 문법을 검증하지도 않았습니다.** 개발 DB에 실행하기 전에 아래 "실행 전 확인"을 하고, 한 파일씩 결과를 확인하면서 진행하세요.
 
+## 021번부터는 Flyway가 자동으로 적용합니다
+
+개발서버(dev 프로파일)는 시작할 때 `src/main/resources/db/migration`의 새 마이그레이션을 **자동으로 적용**합니다. 아래 001~020번은 Flyway 도입 전에 손으로 적용한 기록이고, 개발 DB는 이미 020번까지 반영되어 있습니다. (Flyway는 처음 시작할 때 `flyway_schema_history` 이력 테이블을 만들고 기존 DB를 20번으로 기록한 뒤 21번부터 적용합니다. 설정은 `application-dev.yaml`의 `spring.flyway`)
+
+- 새 DB 변경은 **`V22__설명.sql`처럼 번호를 이어서** `db/migration`에 파일로 추가합니다. 이 폴더가 SQL의 원본이라 `docs/sql`에 같은 파일을 또 두지 않습니다.
+- **이미 적용된 파일은 고치지 마세요.** 내용(체크섬)이 달라지면 서버가 시작되지 않습니다. 고치려면 새 번호로 추가하세요.
+- 한 파일이 한 트랜잭션이라 중간에 실패하면 모두 취소되지만, 서버는 시작되지 않습니다. develop에 머지하기 전에 SQL이 맞는지 확인하세요.
+- 로컬(H2)과 테스트는 Flyway를 끄고 엔티티대로 테이블을 만듭니다. 그래서 마이그레이션 SQL은 PostgreSQL에서만 실제로 실행됩니다.
+- `local` 프로파일은 개발 DB를 가리키지만 Flyway를 켜지 않습니다. 새 마이그레이션이 들어간 코드를 로컬에서 돌리려면 개발서버에 먼저 배포되어 있어야 합니다.
+
 ## 파일 목록
 
 | 번호 | 파일 | 내용 | 문서 4장 |
@@ -28,7 +38,8 @@
 | 017 | `017_reorder_webtoon_styles.sql` | 그림체 카드 순서를 라인아트, 플랫 컬러, 행동 의인화로(`sort_order`). 개발 DB 반영(2026-10-28) | [공통코드 정리](../공통코드_정리.md) |
 | 018 | `018_alter_albums_add_cover_webtoon.sql` | `albums.cover_webtoon_id`(앨범 표지로 지정한 만화, 만화 삭제 시 비워짐). **개발 DB 미반영. 이 SQL을 먼저 실행한 뒤 표지 기능이 들어간 JAR를 배포** | G-4 |
 | 019 | `019_alter_common_codes_add_option_value.sql` | `common_codes.option_value`(그림체별 이미지 생성 문구) 추가와 그림체 3개의 문구. 개발 DB 반영(2026-11-05, 사용자 승인). **이 컬럼을 읽는 JAR보다 먼저 실행** | D-1, L-1 |
-| 020 | `020_alter_common_codes_option_value_text.sql` | `common_codes.option_value`를 varchar(1000)에서 text로 확장(디자인팀 7천자 프롬프트용). **아직 개발 DB에 실행 전** | D-1, L-1 |
+| 020 | `020_alter_common_codes_option_value_text.sql` | `common_codes.option_value`를 varchar(1000)에서 text로 확장(디자인팀 7천자 프롬프트용). 개발 DB 반영 확인(2026-11-14 읽기 전용 조회로 `option_value`가 text임을 확인) | D-1, L-1 |
+| 021 | **Flyway** `src/main/resources/db/migration/V21__add_thumbnail_key_to_webtoons_and_pets.sql` | `webtoons.thumbnail_key`, `pets.profile_thumbnail_key`(목록용 축소본 키, NULL 허용). **서버가 시작될 때 자동 적용(수동 실행 불필요)** | [S3 가이드 11장](../S3_이미지_업로드_가이드.md) |
 | - | `seed_dev_test_data.sql` | 개발 DB 테스트 데이터(홈·캘린더·앨범·만화 생성 시험용). 번호 SQL이 아니라 필요할 때만 실행 | - |
 
 엔티티 코드는 [ENTITY_수정안.md](ENTITY_수정안.md)에 있습니다. SQL과 엔티티는 **같은 변경**이므로 함께 반영해야 합니다.

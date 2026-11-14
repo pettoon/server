@@ -35,6 +35,20 @@ public interface WebtoonRepository extends JpaRepository<Webtoon, Long> {
 
     long countByUser_Id(Long userId);
 
+    /** 목록용 축소본이 아직 없는 만화를 id 순서로 조회한다. 기존 데이터에 축소본을 채울 때 lastId 이후부터 이어서 읽는다. */
+    @Query("select w from Webtoon w where w.thumbnailKey is null and w.id > :lastId order by w.id asc")
+    List<Webtoon> findWithoutThumbnail(@Param("lastId") long lastId, Pageable pageable);
+
+    /**
+     * 축소본 키를 저장한다. 그 사이 이미지가 바뀌었거나(imageUrl이 다름) 이미 축소본이 있으면 바꾸지 않고 0을 돌려준다.
+     * 수정 시각은 바꾸지 않는다.
+     */
+    @Modifying
+    @Query("update Webtoon w set w.thumbnailKey = :thumbnailKey "
+            + "where w.id = :id and w.imageUrl = :imageUrl and w.thumbnailKey is null")
+    int setThumbnailKey(@Param("id") Long id, @Param("imageUrl") String imageUrl,
+                        @Param("thumbnailKey") String thumbnailKey);
+
     long countByUser_IdAndRecordDateBetween(Long userId, LocalDate from, LocalDate to);
 
     /** 주어진 ID 중 내 만화만 돌려준다 */

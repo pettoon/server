@@ -20,6 +20,7 @@ import com.pettoon.backend.domain.user.repository.UserRepository;
 import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
 import com.pettoon.backend.global.storage.StorageService;
+import com.pettoon.backend.global.storage.ThumbnailKeys;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -328,7 +329,9 @@ public class StoryService {
                 .map(story -> new MyStoryItemResponse(
                         story.getId(),
                         storageService.presignGet(
-                                story.getWebtoon().getImageUrl()
+                                ThumbnailKeys.display(
+                                        story.getWebtoon().getImageUrl(),
+                                        story.getWebtoon().getThumbnailKey())
                         ),
                         story.getCreatedAt().toString()
                 ))
@@ -404,8 +407,7 @@ public class StoryService {
         String profileImageUrl = pet.getProfileImageKey() == null
                 ? null
                 : storageService.presignGet(
-                pet.getProfileImageKey()
-        );
+                        ThumbnailKeys.display(pet.getProfileImageKey(), pet.getProfileThumbnailKey()));
 
         // 6. 좋아요 수 조회
         int likeCount = Math.toIntExact(
@@ -525,15 +527,14 @@ public class StoryService {
 
                     // 웹툰 이미지 URL
                     String imageUrl = storageService.presignGet(
-                            webtoon.getImageUrl()
+                            ThumbnailKeys.display(webtoon.getImageUrl(), webtoon.getThumbnailKey())
                     );
 
                     // 반려동물 프로필 이미지 URL
                     String profileImageUrl = pet.getProfileImageKey() == null
                             ? null
                             : storageService.presignGet(
-                            pet.getProfileImageKey()
-                    );
+                                    ThumbnailKeys.display(pet.getProfileImageKey(), pet.getProfileThumbnailKey()));
 
                     // 좋아요 수
                     int likeCount = Math.toIntExact(
@@ -657,15 +658,14 @@ public class StoryService {
 
                     // 웹툰 이미지 URL
                     String imageUrl = storageService.presignGet(
-                            webtoon.getImageUrl()
+                            ThumbnailKeys.display(webtoon.getImageUrl(), webtoon.getThumbnailKey())
                     );
 
                     // 반려동물 프로필 이미지 URL
                     String profileImageUrl = pet.getProfileImageKey() == null
                             ? null
                             : storageService.presignGet(
-                            pet.getProfileImageKey()
-                    );
+                                    ThumbnailKeys.display(pet.getProfileImageKey(), pet.getProfileThumbnailKey()));
 
                     // 좋아요 수
                     int likeCount = Math.toIntExact(
@@ -849,8 +849,7 @@ public class StoryService {
         String profileImageUrl = pet.getProfileImageKey() == null
                 ? null
                 : storageService.presignGet(
-                pet.getProfileImageKey()
-        );
+                        ThumbnailKeys.display(pet.getProfileImageKey(), pet.getProfileThumbnailKey()));
 
         // 10. 응답 DTO 반환
         return new StoryCommentCreateResponse(
@@ -1006,7 +1005,8 @@ public class StoryService {
             String profileImageUrl = pet == null
                     || pet.getProfileImageKey() == null
                     ? null
-                    : storageService.presignGet(pet.getProfileImageKey());
+                    : storageService.presignGet(
+                            ThumbnailKeys.display(pet.getProfileImageKey(), pet.getProfileThumbnailKey()));
 
             List<StoryCommentReplyResponse> replyResponses = new ArrayList<>();
 
@@ -1025,8 +1025,7 @@ public class StoryService {
                         || replyPet.getProfileImageKey() == null
                         ? null
                         : storageService.presignGet(
-                        replyPet.getProfileImageKey()
-                );
+                                ThumbnailKeys.display(replyPet.getProfileImageKey(), replyPet.getProfileThumbnailKey()));
 
                 replyResponses.add(new StoryCommentReplyResponse(
                         reply.getId(),

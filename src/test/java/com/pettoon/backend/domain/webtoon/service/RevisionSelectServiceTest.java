@@ -11,6 +11,7 @@ import com.pettoon.backend.domain.webtoon.repository.WebtoonGenerationRepository
 import com.pettoon.backend.domain.webtoon.repository.WebtoonRepository;
 import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
+import com.pettoon.backend.global.image.ImageThumbnailService;
 import com.pettoon.backend.global.storage.AfterCommitStorageCleaner;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -46,6 +47,7 @@ class RevisionSelectServiceTest {
     @Mock private WebtoonRepository webtoonRepository;
     @Mock private WebtoonService webtoonService;
     @Mock private AfterCommitStorageCleaner storageCleaner;
+    @Mock private ImageThumbnailService thumbnailService;
 
     private RevisionSelectService service;
     private User user;
@@ -54,7 +56,8 @@ class RevisionSelectServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new RevisionSelectService(generationRepository, webtoonRepository, webtoonService, storageCleaner);
+        service = new RevisionSelectService(generationRepository, webtoonRepository, webtoonService, storageCleaner,
+                thumbnailService);
         user = mock(User.class);
         parent = WebtoonGeneration.create(user, mock(Pet.class), "산책", "LINE_ART", List.of("s1", "s2", "s3"),
                 LocalDate.of(2026, 10, 28), LocalDateTime.of(2026, 10, 28, 13, 0));
@@ -147,6 +150,73 @@ class RevisionSelectServiceTest {
 
         assertThat(webtoon.getImageUrl()).isEqualTo("new/merged.png");
         assertThat(response.webtoon()).isSameAs(detail);
+    }
+
+    @Test
+    void 저장된_만화의_이미지를_바꾸면_새_이미지의_축소본으로_바꾼다() {
+        Webtoon webtoon = Webtoon.create(parent, user, OLD_FILES.get(0), "글", List.of(), LocalDate.of(2026, 10, 28));
+        webtoon.updateThumbnail("old/merged-thumb.jpg");
+        ReflectionTestUtils.setField(webtoon, "id", 31L);
+        when(webtoonRepository.findByGeneration_Id(6L)).thenReturn(Optional.of(webtoon));
+        when(thumbnailService.createWebtoonThumbnail("new/merged.png")).thenReturn("new/merged-thumb.jpg");
+        when(webtoonService.getDetail(USER_ID, 31L)).thenReturn(mock(WebtoonDetailResponse.class));
+
+        service.select(USER_ID, 55L, RevisionChoice.AFTER);
+
+        assertThat(webtoon.getThumbnailKey()).isEqualTo("new/merged-thumb.jpg");
+    }
+
+    @Test
+    void 저장된_만화의_이미지를_바꾸면_이전_이미지의_축소본은_커밋_뒤에_지운다() {
+        Webtoon webtoon = Webtoon.create(parent, user, OLD_FILES.get(0), "글", List.of(), LocalDate.of(2026, 10, 28));
+        webtoon.updateThumbnail("old/merged-thumb.jpg");
+        ReflectionTestUtils.setField(webtoon, "id", 31L);
+        when(webtoonRepository.findByGeneration_Id(6L)).thenReturn(Optional.of(webtoon));
+        when(thumbnailService.createWebtoonThumbnail("new/merged.png")).thenReturn("new/merged-thumb.jpg");
+        when(webtoonService.getDetail(USER_ID, 31L)).thenReturn(mock(WebtoonDetailResponse.class));
+
+        service.select(USER_ID, 55L, RevisionChoice.AFTER);
+
+        Collection<String> deleted = deletedFiles(1);
+        assertThat(deleted).contains("old/merged-thumb.jpg");
+        // 새 이미지와 새 축소본은 지우지 않는다
+        assertThat(deleted).doesNotContain("new/merged.png", "new/merged-thumb.jpg");
+    }
+
+    @Test
+    void 저장된_만화의_축소본_키가_비어_있어도_규칙으로_만든_이전_축소본을_지운다() {
+        Webtoon webtoon = Webtoon.create(parent, user, OLD_FILES.get(0), "글", List.of(), LocalDate.of(2026, 10, 28));
+        ReflectionTestUtils.setField(webtoon, "id", 31L);
+        when(webtoonRepository.findByGeneration_Id(6L)).thenReturn(Optional.of(webtoon));
+        when(thumbnailService.createWebtoonThumbnail("new/merged.png")).thenReturn("new/merged-thumb.jpg");
+        when(webtoonService.getDetail(USER_ID, 31L)).thenReturn(mock(WebtoonDetailResponse.class));
+
+        service.select(USER_ID, 55L, RevisionChoice.AFTER);
+
+        assertThat(deletedFiles(1)).contains("old/merged-thumb.jpg");
+    }
+
+    @Test
+    void 저장_전인_생성_건에서_수정_후를_고르면_축소본을_만들거나_지우지_않는다() {
+        // 저장된 만화가 없으면 축소본도 없다 (setUp의 기본 스텁: findByGeneration_Id → empty)
+        service.select(USER_ID, 55L, RevisionChoice.AFTER);
+
+        org.mockito.Mockito.verifyNoInteractions(thumbnailService);
+        assertThat(deletedFiles(1)).noneMatch(key -> key.endsWith("-thumb.jpg"));
+    }
+
+    @Test
+    void 새_축소본을_만들지_못하면_이전_축소본_키를_남기지_않는다() {
+        Webtoon webtoon = Webtoon.create(parent, user, OLD_FILES.get(0), "글", List.of(), LocalDate.of(2026, 10, 28));
+        webtoon.updateThumbnail("old/merged-thumb.jpg");
+        ReflectionTestUtils.setField(webtoon, "id", 31L);
+        when(webtoonRepository.findByGeneration_Id(6L)).thenReturn(Optional.of(webtoon));
+        when(thumbnailService.createWebtoonThumbnail("new/merged.png")).thenReturn(null);
+        when(webtoonService.getDetail(USER_ID, 31L)).thenReturn(mock(WebtoonDetailResponse.class));
+
+        service.select(USER_ID, 55L, RevisionChoice.AFTER);
+
+        assertThat(webtoon.getThumbnailKey()).isNull();
     }
 
     @Test

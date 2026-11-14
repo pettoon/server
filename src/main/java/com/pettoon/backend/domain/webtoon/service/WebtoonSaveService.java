@@ -10,6 +10,7 @@ import com.pettoon.backend.domain.webtoon.repository.WebtoonGenerationRepository
 import com.pettoon.backend.domain.webtoon.repository.WebtoonRepository;
 import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
+import com.pettoon.backend.global.image.ImageThumbnailService;
 import com.pettoon.backend.global.storage.StorageService;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -35,6 +36,7 @@ public class WebtoonSaveService {
     private final CommonCodeRepository commonCodeRepository;
     private final WebtoonDeletionService deletionService;
     private final StorageService storageService;
+    private final ImageThumbnailService thumbnailService;
     private final Clock clock;
 
     public WebtoonSaveResponse save(Long userId, WebtoonSaveRequest request) {
@@ -69,6 +71,8 @@ public class WebtoonSaveService {
 
         Webtoon saved = webtoonRepository.save(Webtoon.create(
                 generation, generation.getUser(), generation.getResultImageUrl(), content, tags, recordDate));
+        // 목록 화면용 축소본. 만들지 못해도 저장은 그대로 성공하고, 그때는 목록에 원본이 나간다.
+        saved.updateThumbnail(thumbnailService.createWebtoonThumbnail(saved.getImageUrl()));
 
         return new WebtoonSaveResponse(saved.getId(), generation.getId(),
                 storageService.presignGet(saved.getImageUrl()), saved.getContent(), saved.getHashtags(),

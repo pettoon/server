@@ -17,6 +17,7 @@ import com.pettoon.backend.domain.user.repository.UserRepository;
 import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
 import com.pettoon.backend.global.storage.StorageService;
+import com.pettoon.backend.global.storage.ThumbnailKeys;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -173,7 +174,9 @@ public class UserProfileService {
                         .map(story -> new UserProfileStoryResponse(
                                 story.getId(),
                                 storageService.presignGet(
-                                        story.getWebtoon().getImageUrl()
+                                        ThumbnailKeys.display(
+                                                story.getWebtoon().getImageUrl(),
+                                                story.getWebtoon().getThumbnailKey())
                                 ),
                                 story.getCreatedAt().toString()
                         ))
@@ -187,8 +190,7 @@ public class UserProfileService {
         String profileImageUrl = pet.getProfileImageKey() == null
                 ? null
                 : storageService.presignGet(
-                pet.getProfileImageKey()
-        );
+                        ThumbnailKeys.display(pet.getProfileImageKey(), pet.getProfileThumbnailKey()));
 
         // 12. 반려동물 나이
         Integer age = pet.getBirthDate() == null

@@ -16,6 +16,7 @@ import com.pettoon.backend.domain.user.repository.UserRepository;
 import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
 import com.pettoon.backend.global.storage.StorageService;
+import com.pettoon.backend.global.storage.ThumbnailKeys;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -263,8 +264,7 @@ public class FollowService {
                             pet.getProfileImageKey() == null
                                     ? null
                                     : storageService.presignGet(
-                                    pet.getProfileImageKey()
-                            );
+                                            ThumbnailKeys.display(pet.getProfileImageKey(), pet.getProfileThumbnailKey()));
 
                     Integer age = pet.getBirthDate() == null
                             ? null
