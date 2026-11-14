@@ -16,6 +16,7 @@ import com.pettoon.backend.domain.webtoon.repository.WebtoonRepository;
 import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
 import com.pettoon.backend.global.storage.StorageService;
+import com.pettoon.backend.global.storage.ThumbnailKeys;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -176,7 +177,7 @@ public class WebtoonService {
 
         return new GalleryItemResponse(
                 webtoon.getId(),
-                toUrl(webtoon.getImageUrl()),
+                toUrl(ThumbnailKeys.display(webtoon.getImageUrl(), webtoon.getThumbnailKey())),
                 webtoon.getRecordDate(),
                 tags,
                 WebtoonTagNames.namesOf(tags, names),
@@ -199,7 +200,7 @@ public class WebtoonService {
 
     /**
      * 캘린더 리스트의 썸네일은 첫 컷 하나다(2026-10-28 결정). 컷 정보가 없으면 합성 이미지로 대신한다.
-     * 갤러리(G-1)는 최종 디자인이 나올 때까지 합성 이미지를 쓴다.
+     * 갤러리(G-1)는 최종 디자인이 나올 때까지 합성 이미지를 쓰되, 축소본이 있으면 축소본을 내려준다.
      */
     private String firstCutOrImage(Webtoon webtoon) {
         WebtoonGeneration generation = webtoon.getGeneration();
