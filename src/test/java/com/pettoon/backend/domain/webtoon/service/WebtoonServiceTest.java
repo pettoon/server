@@ -249,6 +249,22 @@ class WebtoonServiceTest {
     }
 
     @Test
+    void 갤러리는_축소본이_있으면_축소본_주소를_없으면_원본_주소를_돌려준다() {
+        Webtoon withThumb = webtoon(2L, LocalDate.of(2026, 10, 10), "둘", List.of());
+        ReflectionTestUtils.setField(withThumb, "thumbnailKey", "w/2/result-thumb.jpg");
+        Webtoon withoutThumb = webtoon(1L, LocalDate.of(2026, 10, 5), "하나", List.of());
+        when(webtoonRepository.findGallery(eq(USER_ID), any(), eq(false), any(Pageable.class)))
+                .thenReturn(List.of(withThumb, withoutThumb));
+        when(webtoonRepository.countGallery(USER_ID, false)).thenReturn(2L);
+
+        GalleryResponse response = webtoonService.getGallery(USER_ID, GalleryScope.ALL, null, null, 20);
+
+        assertThat(response.items().get(0).thumbnailUrl()).isEqualTo("https://signed/w/2/result-thumb.jpg");
+        assertThat(response.items().get(1).thumbnailUrl()).isEqualTo("https://signed/w/1/result.png");
+    }
+
+
+    @Test
     void 갤러리_마지막_페이지는_다음_커서가_null이고_커서와_즐겨찾기_범위를_그대로_쓴다() {
         LocalDate cursor = LocalDate.of(2026, 10, 10);
         when(webtoonRepository.findGallery(eq(USER_ID), eq(cursor), eq(true), any(Pageable.class)))
