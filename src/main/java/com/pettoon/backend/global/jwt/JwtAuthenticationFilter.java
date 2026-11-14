@@ -60,9 +60,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 Long userId = jwtTokenProvider.getUserId(token);
 
                 // 3. 탈퇴한 사용자 여부 확인
+                // 401로 응답해야 앱이 토큰 재발급을 시도하고, 실패하면 로그아웃 처리한다
+                // (404이면 앱이 토큰을 지우지 못해 다른 기기에서 탈퇴한 계정의 토큰이 남는다)
                 if (!userRepository.existsById(userId)) {
                     throw new CustomException(
-                            CustomErrorCode.USER_NOT_FOUND
+                            CustomErrorCode.INVALID_ACCESS_TOKEN
                     );
                 }
 
