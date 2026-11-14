@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.pettoon.backend.global.exception.CustomErrorCode;
@@ -24,21 +27,25 @@ import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
 /** 주소 서명은 네트워크 없이 계산되므로, 가짜 자격 증명으로 실제 서명 결과를 확인한다. */
 class S3StorageServiceTest {
 
     private static final StorageProperties PROPERTIES =
-            new StorageProperties("s3", "./build/storage", "pettoon-dev-images", "ap-southeast-2", 60);
+            new StorageProperties("s3", "./build/storage", "pettoon-dev-images", "ap-southeast-2", 60, 30);
 
-    private S3StorageService service() {
-        S3Presigner presigner = S3Presigner.builder()
+    private static S3Presigner realPresigner() {
+        return S3Presigner.builder()
                 .region(Region.AP_SOUTHEAST_2)
                 .credentialsProvider(StaticCredentialsProvider.create(
                         AwsBasicCredentials.create("test-access-key", "test-secret-key")))
                 .build();
-        return new S3StorageService(mock(S3Client.class), presigner, PROPERTIES);
+    }
+
+    private S3StorageService service() {
+        return new S3StorageService(mock(S3Client.class), realPresigner(), PROPERTIES);
     }
 
     @Test
@@ -64,6 +71,60 @@ class S3StorageServiceTest {
 
         assertThat(url).startsWith("https://pettoon-dev-images.s3.ap-southeast-2.amazonaws.com/dev/pet-profile/12/a.jpg?");
         assertThat(queryParam(url, "X-Amz-Expires")).isEqualTo("3600");
+    }
+
+    @Test
+    void 읽기_주소는_재사용_시간_안에서_같은_키에_같은_주소를_돌려주고_서명은_한_번만_한다() {
+        S3Presigner presigner = spy(realPresigner());
+        S3StorageService service = new S3StorageService(mock(S3Client.class), presigner, PROPERTIES);
+
+        String first = service.presignGet("dev/webtoon-result/2/41/merged.png");
+        String second = service.presignGet("dev/webtoon-result/2/41/merged.png");
+        String other = service.presignGet("dev/webtoon-result/2/42/merged.png");
+
+        assertThat(second).isEqualTo(first);
+        assertThat(other).isNotEqualTo(first);
+        verify(presigner, times(2)).presignGetObject(any(GetObjectPresignRequest.class));
+    }
+
+    @Test
+    void 재사용_시간이_0이면_읽기_주소를_매번_서명한다() {
+        S3Presigner presigner = spy(realPresigner());
+        StorageProperties noReuse =
+                new StorageProperties("s3", "./build/storage", "pettoon-dev-images", "ap-southeast-2", 60, 0);
+        S3StorageService service = new S3StorageService(mock(S3Client.class), presigner, noReuse);
+
+        service.presignGet("dev/a.png");
+        service.presignGet("dev/a.png");
+
+        verify(presigner, times(2)).presignGetObject(any(GetObjectPresignRequest.class));
+    }
+
+    @Test
+    void 업로드_주소는_재사용하지_않는다() {
+        S3Presigner presigner = spy(realPresigner());
+        S3StorageService service = new S3StorageService(mock(S3Client.class), presigner, PROPERTIES);
+
+        service.presignPut("dev/a.jpg", "image/jpeg", 10, Duration.ofMinutes(5));
+        service.presignPut("dev/a.jpg", "image/jpeg", 10, Duration.ofMinutes(5));
+
+        verify(presigner, times(2)).presignPutObject(any(PutObjectPresignRequest.class));
+    }
+
+    @Test
+    void 재사용_시간은_주소_유효시간보다_짧아야_한다() {
+        StorageProperties same =
+                new StorageProperties("s3", "./build/storage", "pettoon-dev-images", "ap-southeast-2", 60, 60);
+        StorageProperties longer =
+                new StorageProperties("s3", "./build/storage", "pettoon-dev-images", "ap-southeast-2", 60, 90);
+        StorageProperties negative =
+                new StorageProperties("s3", "./build/storage", "pettoon-dev-images", "ap-southeast-2", 60, -1);
+
+        for (StorageProperties invalid : List.of(same, longer, negative)) {
+            assertThatThrownBy(() -> new S3StorageService(mock(S3Client.class), realPresigner(), invalid))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("presign-reuse-minutes");
+        }
     }
 
     @Test

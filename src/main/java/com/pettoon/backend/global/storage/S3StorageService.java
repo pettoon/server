@@ -2,6 +2,7 @@ package com.pettoon.backend.global.storage;
 
 import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
+import java.time.Clock;
 import java.time.Duration;
 import lombok.extern.slf4j.Slf4j;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -23,12 +24,25 @@ public class S3StorageService implements StorageService {
     private final S3Presigner presigner;
     private final String bucket;
     private final Duration presignTtl;
+    private final PresignedUrlCache getUrlCache;
+
+    /** 한 번에 기억하는 읽기 주소 개수. 주소 하나가 약 1KB라 최대 5MB 안팎이다. */
+    private static final int MAX_CACHED_GET_URLS = 5_000;
 
     public S3StorageService(S3Client s3Client, S3Presigner presigner, StorageProperties properties) {
         this.s3Client = s3Client;
         this.presigner = presigner;
         this.bucket = properties.bucket();
         this.presignTtl = Duration.ofMinutes(properties.presignTtlMinutes());
+        Duration reuse = Duration.ofMinutes(properties.presignReuseMinutes());
+        if (reuse.isNegative() || reuse.compareTo(presignTtl) >= 0) {
+            // 재사용 시간이 유효시간 이상이면 이미 만료된 주소를 내려줄 수 있어 시작할 때 막는다.
+            throw new IllegalArgumentException(
+                    "pettoon.storage.presign-reuse-minutes(" + properties.presignReuseMinutes()
+                            + ")는 0 이상이고 presign-ttl-minutes(" + properties.presignTtlMinutes()
+                            + ")보다 작아야 합니다.");
+        }
+        this.getUrlCache = new PresignedUrlCache(reuse, MAX_CACHED_GET_URLS, Clock.systemUTC());
     }
 
     @Override
@@ -73,8 +87,16 @@ public class S3StorageService implements StorageService {
         }
     }
 
+    /**
+     * 같은 key는 {@code presign-reuse-minutes} 동안 같은 주소를 돌려준다. 앱의 이미지 캐시가 주소 전체를 키로 쓰기 때문이다.
+     * 권한 확인은 부르는 쪽에서 끝낸 뒤여야 한다. (주소는 키만으로 정해지고 받은 사람이 누구인지와 무관하다)
+     */
     @Override
     public String presignGet(String key) {
+        return getUrlCache.get(key, () -> signGet(key));
+    }
+
+    private String signGet(String key) {
         try {
             GetObjectPresignRequest request = GetObjectPresignRequest.builder()
                     .signatureDuration(presignTtl)
