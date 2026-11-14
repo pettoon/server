@@ -8,6 +8,7 @@ import com.pettoon.backend.domain.follow.repository.FollowRepository;
 import com.pettoon.backend.domain.notification.repository.FcmTokenRepository;
 import com.pettoon.backend.domain.notification.repository.NotificationRepository;
 import com.pettoon.backend.domain.notification.repository.NotificationSettingRepository;
+import com.pettoon.backend.domain.pet.entity.Pet;
 import com.pettoon.backend.domain.pet.repository.PetRepository;
 import com.pettoon.backend.domain.photo.entity.Photo;
 import com.pettoon.backend.domain.photo.repository.PhotoRepository;
@@ -180,7 +181,10 @@ class UserWithdrawalServiceTest {
         verify(storageService).delete("generations/cut2.jpg");
         verify(storageService).delete("generations/cut3.jpg");
 
-        verify(storageService, times(8))
+        // 만화 이미지의 축소본 키도 규칙으로 만들어 함께 지운다 (축소본이 없어도 지워지는 것은 문제없다)
+        verify(storageService).delete("webtoons/test-thumb.jpg");
+
+        verify(storageService, times(9))
                 .delete(anyString());
     }
 
@@ -215,8 +219,107 @@ class UserWithdrawalServiceTest {
         verify(storageService, times(1))
                 .delete("shared/test.jpg");
 
+        // 같은 키는 한 번만 지우고, 만화 이미지의 축소본 키가 더해진다
         verify(storageService, times(1))
+                .delete("shared/test-thumb.jpg");
+
+        verify(storageService, times(2))
                 .delete(anyString());
+    }
+
+    @Test
+    void 회원탈퇴시_만화와_반려동물_프로필의_축소본도_삭제한다() {
+
+        // given
+        User user = mock(User.class);
+        Webtoon webtoon = mock(Webtoon.class);
+        Pet pet = mock(Pet.class);
+
+        when(userRepository.findById(USER_ID))
+                .thenReturn(Optional.of(user));
+
+        when(webtoonRepository.findByUser_Id(USER_ID))
+                .thenReturn(List.of(webtoon));
+
+        when(petRepository.findByUserId(USER_ID))
+                .thenReturn(Optional.of(pet));
+
+        when(webtoon.getImageUrl()).thenReturn("dev/webtoon-result/1/6/merged.png");
+        when(webtoon.getThumbnailKey()).thenReturn("dev/webtoon-result/1/6/merged-thumb.jpg");
+
+        when(pet.getProfileImageKey()).thenReturn("pets/a.jpg");
+        when(pet.getProfileThumbnailKey()).thenReturn("pets/a-thumb.jpg");
+
+        // when
+        userWithdrawalService.withdraw(USER_ID);
+
+        // 커밋 전에는 지우지 않는다
+        verify(storageService, never()).delete(anyString());
+        triggerAfterCommit();
+
+        // then: 원본과 축소본이 모두 지워지고, 저장된 키와 규칙으로 만든 키가 같으면 한 번만 지운다
+        verify(storageService, times(1)).delete("dev/webtoon-result/1/6/merged.png");
+        verify(storageService, times(1)).delete("dev/webtoon-result/1/6/merged-thumb.jpg");
+        verify(storageService, times(1)).delete("pets/a.jpg");
+        verify(storageService, times(1)).delete("pets/a-thumb.jpg");
+        verify(storageService, times(4)).delete(anyString());
+    }
+
+    @Test
+    void 회원탈퇴시_축소본_키가_비어_있어도_규칙으로_만든_축소본을_삭제한다() {
+
+        // given: 축소본 키를 DB에 저장하지 못했지만 파일은 남아 있을 수 있다
+        User user = mock(User.class);
+        Webtoon webtoon = mock(Webtoon.class);
+        Pet pet = mock(Pet.class);
+
+        when(userRepository.findById(USER_ID))
+                .thenReturn(Optional.of(user));
+
+        when(webtoonRepository.findByUser_Id(USER_ID))
+                .thenReturn(List.of(webtoon));
+
+        when(petRepository.findByUserId(USER_ID))
+                .thenReturn(Optional.of(pet));
+
+        when(webtoon.getImageUrl()).thenReturn("dev/webtoon-result/1/6/merged.png");
+        when(webtoon.getThumbnailKey()).thenReturn(null);
+
+        when(pet.getProfileImageKey()).thenReturn("pets/a.jpg");
+        when(pet.getProfileThumbnailKey()).thenReturn(null);
+
+        // when
+        userWithdrawalService.withdraw(USER_ID);
+        triggerAfterCommit();
+
+        // then
+        verify(storageService).delete("dev/webtoon-result/1/6/merged-thumb.jpg");
+        verify(storageService).delete("pets/a-thumb.jpg");
+        verify(storageService, times(4)).delete(anyString());
+    }
+
+    @Test
+    void 프로필_사진이_없는_반려동물은_축소본도_지우지_않는다() {
+
+        // given
+        User user = mock(User.class);
+        Pet pet = mock(Pet.class);
+
+        when(userRepository.findById(USER_ID))
+                .thenReturn(Optional.of(user));
+
+        when(petRepository.findByUserId(USER_ID))
+                .thenReturn(Optional.of(pet));
+
+        when(pet.getProfileImageKey()).thenReturn(null);
+        when(pet.getProfileThumbnailKey()).thenReturn(null);
+
+        // when
+        userWithdrawalService.withdraw(USER_ID);
+        triggerAfterCommit();
+
+        // then
+        verifyNoInteractions(storageService);
     }
 
     @Test
@@ -267,7 +370,11 @@ class UserWithdrawalServiceTest {
         verify(storageService)
                 .delete("webtoons/test.jpg");
 
-        verify(storageService, times(2))
+        // 만화 이미지의 축소본도 시도한다
+        verify(storageService)
+                .delete("webtoons/test-thumb.jpg");
+
+        verify(storageService, times(3))
                 .delete(anyString());
     }
 

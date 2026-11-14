@@ -41,6 +41,10 @@ public class Webtoon extends BaseEntity {
     @Column(name = "image_url", nullable = false, columnDefinition = "TEXT")
     private String imageUrl;
 
+    /** 목록 화면용 축소본의 S3 키. 만들지 못했거나 아직 만들기 전이면 null이고, 그때는 원본(imageUrl)을 쓴다. */
+    @Column(name = "thumbnail_key", columnDefinition = "TEXT")
+    private String thumbnailKey;
+
     @Column(name = "title", length = 200)
     private String title;
 
@@ -70,9 +74,15 @@ public class Webtoon extends BaseEntity {
         return webtoon;
     }
 
-    /** 컷 수정(E-2)에서 수정 후를 골랐을 때 합성 이미지를 바꾼다. */
+    /** 컷 수정(E-2)에서 수정 후를 골랐을 때 합성 이미지를 바꾼다. 이전 이미지의 축소본 키는 더 이상 맞지 않아 비운다. */
     public void changeImage(String imageKey) {
         this.imageUrl = imageKey;
+        this.thumbnailKey = null;
+    }
+
+    /** 목록용 축소본 키를 저장한다. 만들지 못했으면 null을 넣는다. */
+    public void updateThumbnail(String thumbnailKey) {
+        this.thumbnailKey = thumbnailKey;
     }
 
     public void updateContent(String content) {

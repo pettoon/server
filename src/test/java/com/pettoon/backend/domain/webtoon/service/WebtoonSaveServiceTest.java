@@ -12,6 +12,7 @@ import com.pettoon.backend.domain.webtoon.repository.WebtoonGenerationRepository
 import com.pettoon.backend.domain.webtoon.repository.WebtoonRepository;
 import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
+import com.pettoon.backend.global.image.ImageThumbnailService;
 import com.pettoon.backend.global.storage.StorageService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,6 +54,7 @@ class WebtoonSaveServiceTest {
     @Mock private CommonCodeRepository commonCodeRepository;
     @Mock private WebtoonDeletionService deletionService;
     @Mock private StorageService storageService;
+    @Mock private ImageThumbnailService thumbnailService;
 
     private WebtoonSaveService service;
     private User user;
@@ -62,7 +64,7 @@ class WebtoonSaveServiceTest {
         user = mock(User.class);
         Clock clock = Clock.fixed(Instant.parse("2026-10-28T05:30:00Z"), ZoneId.of("Asia/Seoul"));
         service = new WebtoonSaveService(generationRepository, webtoonRepository, commonCodeRepository,
-                deletionService, storageService, clock);
+                deletionService, storageService, thumbnailService, clock);
     }
 
     private WebtoonGeneration succeededGeneration(LocalDate recordDate) {
@@ -119,6 +121,35 @@ class WebtoonSaveServiceTest {
         assertThat(saved.getValue().getImageUrl()).isEqualTo(MERGED);
         assertThat(saved.getValue().getUser()).isSameAs(user);
         verifyNoInteractions(deletionService);
+    }
+
+    @Test
+    void 저장하면_합성_이미지의_축소본을_만들어_키를_함께_저장한다() {
+        stubOwnedGeneration(succeededGeneration(OCT_28));
+        stubSave();
+        when(thumbnailService.createWebtoonThumbnail(MERGED)).thenReturn("dev/webtoon-result/1/6/merged-thumb.jpg");
+
+        WebtoonSaveResponse response = service.save(USER_ID, new WebtoonSaveRequest(6L, null, null, null));
+
+        ArgumentCaptor<Webtoon> saved = ArgumentCaptor.forClass(Webtoon.class);
+        verify(webtoonRepository).save(saved.capture());
+        assertThat(saved.getValue().getThumbnailKey()).isEqualTo("dev/webtoon-result/1/6/merged-thumb.jpg");
+        // 저장 응답은 원본 그대로 (축소본은 목록용)
+        assertThat(response.imageUrl()).isEqualTo("https://signed/merged");
+    }
+
+    @Test
+    void 축소본을_만들지_못해도_저장은_성공하고_축소본_키만_비어_있다() {
+        stubOwnedGeneration(succeededGeneration(OCT_28));
+        stubSave();
+        when(thumbnailService.createWebtoonThumbnail(MERGED)).thenReturn(null);
+
+        WebtoonSaveResponse response = service.save(USER_ID, new WebtoonSaveRequest(6L, null, null, null));
+
+        assertThat(response.id()).isEqualTo(31L);
+        ArgumentCaptor<Webtoon> saved = ArgumentCaptor.forClass(Webtoon.class);
+        verify(webtoonRepository).save(saved.capture());
+        assertThat(saved.getValue().getThumbnailKey()).isNull();
     }
 
     @Test

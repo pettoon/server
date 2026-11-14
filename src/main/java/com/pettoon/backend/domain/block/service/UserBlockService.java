@@ -12,6 +12,7 @@ import com.pettoon.backend.domain.user.repository.UserRepository;
 import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
 import com.pettoon.backend.global.storage.StorageService;
+import com.pettoon.backend.global.storage.ThumbnailKeys;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -131,7 +132,8 @@ public class UserBlockService {
 
                     String profileImageUrl = pet.getProfileImageKey() == null
                             ? null
-                            : storageService.presignGet(pet.getProfileImageKey());
+                            : storageService.presignGet(
+                                    ThumbnailKeys.display(pet.getProfileImageKey(), pet.getProfileThumbnailKey()));
 
                     Integer age = pet.getBirthDate() == null
                             ? null

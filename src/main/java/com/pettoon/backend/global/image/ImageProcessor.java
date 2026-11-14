@@ -89,6 +89,61 @@ public class ImageProcessor {
         }
     }
 
+    /**
+     * 화면 목록에 쓸 축소본(JPEG)을 만든다. 비율은 그대로 두고 maxWidth×maxHeight 안에 들어오게 줄이며, 이미 작은
+     * 이미지는 키우지 않는다. 투명한 부분은 흰색으로 채운다. 읽을 수 없는 파일은 INVALID_IMAGE.
+     * 큰 이미지를 통째로 메모리에 올리지 않도록 읽을 때 줄여서 읽는다.
+     */
+    public byte[] toThumbnail(byte[] source, int maxWidth, int maxHeight) {
+        if (maxWidth < 1 || maxHeight < 1) {
+            throw new IllegalArgumentException("축소본 크기는 1 이상이어야 합니다: " + maxWidth + "x" + maxHeight);
+        }
+        try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(source))) {
+            Iterator<ImageReader> readers = input == null ? null : ImageIO.getImageReaders(input);
+            if (readers == null || !readers.hasNext()) {
+                throw new CustomException(CustomErrorCode.INVALID_IMAGE);
+            }
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(input);
+                int sourceWidth = reader.getWidth(0);
+                int sourceHeight = reader.getHeight(0);
+                if (sourceWidth <= 0 || sourceHeight <= 0 || (long) sourceWidth * sourceHeight > MAX_PIXELS) {
+                    throw new CustomException(CustomErrorCode.INVALID_IMAGE);
+                }
+                double scale = Math.min(1.0, Math.min((double) maxWidth / sourceWidth, (double) maxHeight / sourceHeight));
+                int width = Math.max(1, (int) Math.round(sourceWidth * scale));
+                int height = Math.max(1, (int) Math.round(sourceHeight * scale));
+
+                ImageReadParam param = reader.getDefaultReadParam();
+                // 줄여 읽은 뒤에도 목표의 2배 이상이 남도록 건너뛸 픽셀 수를 정한다
+                int step = Math.max(1, Math.min(sourceWidth / (width * 2), sourceHeight / (height * 2)));
+                param.setSourceSubsampling(step, step, 0, 0);
+                BufferedImage decoded = reader.read(0, param);
+
+                BufferedImage resized = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+                Graphics2D g = resized.createGraphics();
+                try {
+                    g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                    g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+                    g.setColor(Color.WHITE);
+                    g.fillRect(0, 0, width, height);
+                    g.drawImage(decoded, 0, 0, width, height, null);
+                } finally {
+                    g.dispose();
+                }
+                return toJpeg(resized);
+            } finally {
+                reader.dispose();
+            }
+        } catch (CustomException e) {
+            throw e;
+        } catch (IOException | RuntimeException e) {
+            log.warn("축소본을 만들 이미지를 읽지 못했습니다: {}", e.toString());
+            throw new CustomException(CustomErrorCode.INVALID_IMAGE);
+        }
+    }
+
     /** width:height 비율로 가운데를 잘라 width×height로 줄이거나 늘린다. 투명한 부분은 흰색으로 채운다. */
     public BufferedImage fit(BufferedImage source, int width, int height) {
         // 폭을 다 쓰고 위아래를 자르는 것이 기본이고, 목표보다 가로로 긴 사진이면 높이를 다 쓰고 양옆을 자른다

@@ -20,11 +20,12 @@ public record StoryListItemResponse(
         @Schema(description = "반려동물 이름", example = "초코")
         String petName,
 
-        @Schema(description = "반려동물 프로필 이미지 URL",
+        @Schema(description = "반려동물 프로필 이미지 URL. 작은 이미지용 축소본(긴 변 256px JPEG)이고, 축소본이 없으면 원본",
                 example = "https://example.com/pet.jpg")
         String profileImageUrl,
 
-        @Schema(description = "스토리 웹툰 이미지 URL",
+        @Schema(description = "스토리 웹툰 이미지 URL. 전체·친구 스토리 목록에서는 목록용 축소본(가로 720px JPEG, 없으면 원본), "
+                + "스토리 상세에서는 원본",
                 example = "https://example.com/webtoon.jpg")
         String imageUrl,
 
