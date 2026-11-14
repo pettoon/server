@@ -25,6 +25,11 @@ spring:
     hibernate:
       ddl-auto: create-drop
 
+  # DB 마이그레이션(Flyway)은 개발서버(dev 프로파일)에서만 켭니다. 로컬·테스트의 H2는 엔티티대로 테이블이 만들어지고,
+  # 마이그레이션 SQL은 PostgreSQL용입니다. (src/main/resources/application-dev.yaml)
+  flyway:
+    enabled: false
+
 # 이미지 저장소 (docs/S3_이미지_업로드_가이드.md)
 #  - type: local → 로컬 폴더에 저장 (S3 없이 개발), s3 → S3 버킷에 저장
 pettoon:
@@ -50,6 +55,11 @@ pettoon:
     monthly-budget-won: 10000     # 서비스 전체 월 예산. 호출 건수 x 단가가 넘으면 새 생성을 막음
     cost-per-call-won: 25
     rate-limit-per-minute: 10
+  # 목록용 축소본 (docs/S3_이미지_업로드_가이드.md 11장). 서버가 시작된 뒤 축소본이 없는 기존 만화·프로필 사진을
+  # 백그라운드에서 한 번 채웁니다. 이미 채워져 있으면 바로 끝나고, 실패해도 목록에는 원본이 나갑니다.
+  # 끄려면 false (환경변수 PETTOON_THUMBNAIL_BACKFILL=false)
+  thumbnail:
+    backfill: true
   # 스토어 검수용 로그인(POST /api/auth/review-login). 환경변수가 둘 다 있을 때만 켜집니다. 값을 파일에 적지 마세요.
   review-login:
     login-id: ${REVIEW_LOGIN_ID:}

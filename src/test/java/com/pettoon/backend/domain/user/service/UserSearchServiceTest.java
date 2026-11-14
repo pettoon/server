@@ -116,6 +116,31 @@ class UserSearchServiceTest {
     }
 
     @Test
+    @DisplayName("검색 결과의 프로필 사진은 축소본이 있으면 축소본 주소를 쓴다")
+    void searchUsers_usesProfileThumbnail() {
+        Pet withThumbnail = Pet.create(user2, "코코", PetSpecies.DOG, "말티즈", PetGender.MALE,
+                LocalDate.of(2024, 1, 1), "pets/a.jpg");
+        ReflectionTestUtils.setField(withThumbnail, "id", 1L);
+        withThumbnail.updateProfileThumbnail("pets/a-thumb.jpg");
+
+        Pet withoutThumbnail = Pet.create(user4, "초코", PetSpecies.DOG, "말티즈", PetGender.MALE,
+                LocalDate.of(2024, 1, 1), "pets/b.jpg");
+        ReflectionTestUtils.setField(withoutThumbnail, "id", 3L);
+
+        when(petRepository.findAllSearchPets(eq(1L), isNull(), any(Pageable.class)))
+                .thenReturn(List.of(withThumbnail, withoutThumbnail));
+        when(followRepository.findFollowingUserIds(eq(1L), anyList())).thenReturn(List.of());
+        when(storageService.presignGet("pets/a-thumb.jpg")).thenReturn("https://s/a-thumb");
+        when(storageService.presignGet("pets/b.jpg")).thenReturn("https://s/b");
+
+        UserSearchResponse result = userSearchService.searchUsers(1L, null, null, 20);
+
+        assertThat(result.users()).extracting("profileImageUrl")
+                .containsExactly("https://s/a-thumb", "https://s/b");
+        verify(storageService, never()).presignGet("pets/a.jpg");
+    }
+
+    @Test
     @DisplayName("반려동물 이름으로 부분 검색한다")
     void searchUsers_byPetName() {
         when(petRepository.searchPetsByName(

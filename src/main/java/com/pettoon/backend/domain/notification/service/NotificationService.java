@@ -13,6 +13,7 @@ import com.pettoon.backend.domain.pet.repository.PetRepository;
 import com.pettoon.backend.domain.story.entity.Story;
 import com.pettoon.backend.domain.user.entity.User;
 import com.pettoon.backend.global.storage.StorageService;
+import com.pettoon.backend.global.storage.ThumbnailKeys;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
@@ -78,8 +79,7 @@ public class NotificationService {
                             && pet.getProfileImageKey() != null
                             && !pet.getProfileImageKey().isBlank()) {
                         profileImageUrl = storageService.presignGet(
-                                pet.getProfileImageKey()
-                        );
+                                ThumbnailKeys.display(pet.getProfileImageKey(), pet.getProfileThumbnailKey()));
                     }
 
                     return new NotificationResponse(

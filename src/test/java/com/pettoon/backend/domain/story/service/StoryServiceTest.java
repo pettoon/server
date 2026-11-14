@@ -1586,6 +1586,115 @@ class StoryServiceTest {
     }
 
     @Test
+    void 전체_목록은_축소본이_있으면_만화와_프로필_모두_축소본_주소를_내려준다() {
+        // given
+        Story story = createPublicListStory(14L);
+        Webtoon listWebtoon = story.getWebtoon();
+        Pet pet = listWebtoon.getGeneration().getPet();
+
+        when(listWebtoon.getThumbnailKey()).thenReturn("webtoon-key-thumb.jpg");
+        when(pet.getProfileImageKey()).thenReturn("profile-key");
+        when(pet.getProfileThumbnailKey()).thenReturn("profile-key-thumb.jpg");
+
+        when(storyRepository.findPublicStoriesFirst(
+                eq(userId),
+                eq(StoryVisibility.PUBLIC),
+                any(PageRequest.class)
+        )).thenReturn(List.of(story));
+
+        when(storageService.presignGet("webtoon-key-thumb.jpg"))
+                .thenReturn("https://example.com/webtoon-thumb.jpg");
+        when(storageService.presignGet("profile-key-thumb.jpg"))
+                .thenReturn("https://example.com/profile-thumb.jpg");
+
+        // when
+        StoryListItemResponse item = storyService.getAllStories(userId, null, 20).stories().get(0);
+
+        // then
+        assertThat(item.imageUrl()).isEqualTo("https://example.com/webtoon-thumb.jpg");
+        assertThat(item.profileImageUrl()).isEqualTo("https://example.com/profile-thumb.jpg");
+        verify(storageService, never()).presignGet("webtoon-key");
+        verify(storageService, never()).presignGet("profile-key");
+    }
+
+    @Test
+    void 전체_목록은_축소본이_없으면_원본_주소를_내려준다() {
+        // given
+        Story story = createPublicListStory(14L);
+        Pet pet = story.getWebtoon().getGeneration().getPet();
+        when(pet.getProfileImageKey()).thenReturn("profile-key");
+
+        when(storyRepository.findPublicStoriesFirst(
+                eq(userId),
+                eq(StoryVisibility.PUBLIC),
+                any(PageRequest.class)
+        )).thenReturn(List.of(story));
+
+        when(storageService.presignGet("webtoon-key")).thenReturn("https://example.com/webtoon.png");
+        when(storageService.presignGet("profile-key")).thenReturn("https://example.com/profile.png");
+
+        // when
+        StoryListItemResponse item = storyService.getAllStories(userId, null, 20).stories().get(0);
+
+        // then
+        assertThat(item.imageUrl()).isEqualTo("https://example.com/webtoon.png");
+        assertThat(item.profileImageUrl()).isEqualTo("https://example.com/profile.png");
+    }
+
+    @Test
+    void 내_스토리_목록은_축소본이_있으면_축소본_주소를_내려준다() {
+        // given
+        Story story = createListMockStory(14L, 30);
+        when(webtoon.getThumbnailKey()).thenReturn("test/webtoon-thumb.jpg");
+
+        when(storyRepository.findMyStoriesLatestFirst(eq(userId), any(PageRequest.class)))
+                .thenReturn(List.of(story));
+        when(storageService.presignGet("test/webtoon-thumb.jpg"))
+                .thenReturn("https://example.com/webtoon-thumb.jpg");
+
+        // when
+        MyStoryListResponse response = storyService.getMyStories(userId, "latest", null, 20);
+
+        // then
+        assertThat(response.stories().get(0).imageUrl()).isEqualTo("https://example.com/webtoon-thumb.jpg");
+        verify(storageService, never()).presignGet("test/webtoon.png");
+    }
+
+    @Test
+    void 스토리_상세는_만화는_원본_프로필은_축소본_주소를_내려준다() {
+        // given
+        Long storyId = 12L;
+        Story story = mock(Story.class);
+        WebtoonGeneration generation = mock(WebtoonGeneration.class);
+        Pet pet = mock(Pet.class);
+
+        when(storyRepository.findById(storyId)).thenReturn(Optional.of(story));
+        when(story.getId()).thenReturn(storyId);
+        when(story.getUser()).thenReturn(user);
+        when(user.getId()).thenReturn(userId);
+        when(story.getWebtoon()).thenReturn(webtoon);
+        when(story.getContent()).thenReturn("오늘 산책했어요!");
+        when(story.getCreatedAt()).thenReturn(LocalDateTime.of(2026, 11, 10, 15, 30));
+        when(webtoon.getImageUrl()).thenReturn("webtoon-key");
+        when(webtoon.getGeneration()).thenReturn(generation);
+        when(generation.getPet()).thenReturn(pet);
+        when(pet.getId()).thenReturn(3L);
+        when(pet.getName()).thenReturn("초코");
+        when(pet.getProfileImageKey()).thenReturn("profile-key");
+        when(pet.getProfileThumbnailKey()).thenReturn("profile-key-thumb.jpg");
+
+        when(storageService.presignGet("webtoon-key")).thenReturn("https://example.com/webtoon.png");
+        when(storageService.presignGet("profile-key-thumb.jpg")).thenReturn("https://example.com/profile-thumb.jpg");
+
+        // when
+        StoryListItemResponse response = storyService.getStoryDetail(userId, storyId);
+
+        // then: 상세의 만화는 원본, 작은 프로필은 축소본
+        assertThat(response.imageUrl()).isEqualTo("https://example.com/webtoon.png");
+        assertThat(response.profileImageUrl()).isEqualTo("https://example.com/profile-thumb.jpg");
+    }
+
+    @Test
     void 전체_목록에서_원본_사진이_비공개면_빈_배열을_반환한다() {
         // given
         Story story = createPublicListStory(14L);

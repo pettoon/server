@@ -43,6 +43,10 @@ public class Pet extends BaseEntity {
     @Column(name = "profile_image_key", length = 500)
     private String profileImageKey;
 
+    /** 목록 화면용 프로필 축소본의 S3 키. 없으면 null이고, 그때는 원본(profileImageKey)을 쓴다. */
+    @Column(name = "profile_thumbnail_key", length = 500)
+    private String profileThumbnailKey;
+
     public static Pet create(
             User user,
             String name,
@@ -93,7 +97,14 @@ public class Pet extends BaseEntity {
         }
     }
 
+    /** 프로필 사진을 바꾼다. 이전 사진의 축소본 키는 더 이상 맞지 않아 비운다. */
     public void updateProfileImage(String profileImageKey) {
         this.profileImageKey = profileImageKey;
+        this.profileThumbnailKey = null;
+    }
+
+    /** 목록용 프로필 축소본 키를 저장한다. 만들지 못했으면 null을 넣는다. */
+    public void updateProfileThumbnail(String profileThumbnailKey) {
+        this.profileThumbnailKey = profileThumbnailKey;
     }
 }
