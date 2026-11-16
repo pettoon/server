@@ -156,7 +156,10 @@ public class NotificationService {
                 new NotificationCreatedEvent(
                         recipient.getId(),
                         notification.getTitle(),
-                        notification.getBody()
+                        notification.getBody(),
+                        type,
+                        story == null ? null : story.getId(),
+                        actor.getId()
                 )
         );
     }
