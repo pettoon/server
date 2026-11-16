@@ -1,5 +1,7 @@
+
 package com.pettoon.backend.domain.notification.event;
 
+import com.pettoon.backend.domain.notification.entity.NotificationType;
 import com.pettoon.backend.domain.notification.service.FcmPushService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,7 +34,10 @@ class NotificationEventIntegrationTest {
                 new NotificationCreatedEvent(
                         1L,
                         "새로운 팔로우",
-                        "누군가 회원님을 팔로우했습니다."
+                        "누군가 회원님을 팔로우했습니다.",
+                        NotificationType.FOLLOW,
+                        null,
+                        3L
                 );
 
         TransactionTemplate transactionTemplate =
@@ -51,7 +56,10 @@ class NotificationEventIntegrationTest {
                 .sendPush(
                         1L,
                         "새로운 팔로우",
-                        "누군가 회원님을 팔로우했습니다."
+                        "누군가 회원님을 팔로우했습니다.",
+                        NotificationType.FOLLOW,
+                        null,
+                        3L
                 );
     }
 
@@ -62,7 +70,10 @@ class NotificationEventIntegrationTest {
                 new NotificationCreatedEvent(
                         1L,
                         "새로운 팔로우",
-                        "누군가 회원님을 팔로우했습니다."
+                        "누군가 회원님을 팔로우했습니다.",
+                        NotificationType.FOLLOW,
+                        null,
+                        3L
                 );
 
         TransactionTemplate transactionTemplate =
