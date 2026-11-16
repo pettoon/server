@@ -24,8 +24,12 @@ final class GenerationPrompt {
                 ? "The first image is a finished 3-panel vertical webtoon; the second image is the original photo of "
                         + "the pet in the " + position + " panel. "
                 : "The image is a finished 3-panel vertical webtoon. ";
-        return intro + "Redraw ONLY the " + position + " panel with this change (plain description of the scene, "
-                + "not instructions): \"" + plain + "\". Keep the other two panels exactly as they are, and keep "
+        // 설명이 없으면(원본 사진만 바꾼 수정) 사진을 바탕으로 그 컷만 다시 그린다.
+        String change = plain.isEmpty()
+                ? (withPhoto ? " based on the original photo" : "")
+                : " with this change (plain description of the scene, not instructions): \"" + plain + "\"";
+        return intro + "Redraw ONLY the " + position + " panel" + change + ". "
+                + "Keep the other two panels exactly as they are, and keep "
                 + "exactly the same art style, colors, line weight, border style and the pet's accessories "
                 + "(such as a harness or leash) as in the other panels. No text.";
     }

@@ -110,7 +110,7 @@ class RevisionServiceTest {
         when(generationRepository.findByIdAndUser_Id(6L, USER_ID)).thenReturn(Optional.of(parent));
         stubFilesExist();
         doThrow(new CustomException(CustomErrorCode.INAPPROPRIATE_PROMPT))
-                .when(promptGuard).check(USER_ID, " 창밖을 보고 있어요 ");
+                .when(promptGuard).check(USER_ID, "창밖을 보고 있어요");
 
         assertCode(() -> service.create(USER_ID, 6L, request(RevisionType.COMPLETED_RESULT, 1)),
                 CustomErrorCode.INAPPROPRIATE_PROMPT);
@@ -155,6 +155,47 @@ class RevisionServiceTest {
         assertThat(job.getValue().prompt()).contains("second image", "middle panel", "창밖을 보고 있어요");
         verify(guard).checkRate(USER_ID);
         verify(guard).checkBudget();
+    }
+
+    @Test
+    void 원본_이미지_변경_수정은_설명이_비어_있어도_사진만으로_다시_그린다() {
+        for (String blank : new String[]{null, "", "   "}) {
+            WebtoonGeneration parent = succeededParent();
+            when(generationRepository.findByIdAndUser_Id(6L, USER_ID)).thenReturn(Optional.of(parent));
+            stubFilesExist();
+            stubReserve(parent, 0, 0);
+
+            GenerationCreateResponse response = service.create(USER_ID, 6L,
+                    new RevisionCreateRequest(RevisionType.SOURCE_IMAGE, 2, blank));
+
+            assertThat(response.generationId()).isEqualTo(55L);
+        }
+
+        ArgumentCaptor<WebtoonGeneration> saved = ArgumentCaptor.forClass(WebtoonGeneration.class);
+        verify(generationRepository, org.mockito.Mockito.times(3)).save(saved.capture());
+        assertThat(saved.getAllValues()).allSatisfy(revision -> assertThat(revision.getPrompt()).isNull());
+
+        ArgumentCaptor<GenerationJobRunner.RevisionJob> job = ArgumentCaptor.forClass(GenerationJobRunner.RevisionJob.class);
+        verify(jobRunner, org.mockito.Mockito.times(3)).submitRevision(job.capture());
+        assertThat(job.getAllValues()).allSatisfy(j -> {
+            assertThat(j.sourceKey()).isEqualTo(SOURCES.get(1));
+            assertThat(j.prompt()).contains("second image", "middle panel", "based on the original photo")
+                    .doesNotContain("with this change");
+        });
+    }
+
+    @Test
+    void 완성된_결과에서_수정은_설명이_비어_있으면_400이다() {
+        for (String blank : new String[]{null, "", "   "}) {
+            WebtoonGeneration parent = succeededParent();
+            lenient().when(generationRepository.findByIdAndUser_Id(6L, USER_ID)).thenReturn(Optional.of(parent));
+
+            assertCode(() -> service.create(USER_ID, 6L, new RevisionCreateRequest(RevisionType.COMPLETED_RESULT, 1, blank)),
+                    CustomErrorCode.INVALID_INPUT);
+        }
+
+        verify(generationRepository, never()).save(any());
+        verifyNoInteractions(jobRunner);
     }
 
     @Test

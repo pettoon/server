@@ -8,6 +8,7 @@ import com.pettoon.backend.domain.webtoon.dto.WebtoonCalendarResponse;
 import com.pettoon.backend.domain.webtoon.dto.WebtoonDetailResponse;
 import com.pettoon.backend.domain.webtoon.entity.Webtoon;
 import com.pettoon.backend.domain.webtoon.entity.WebtoonGeneration;
+import com.pettoon.backend.domain.webtoon.repository.WebtoonGenerationRepository;
 import com.pettoon.backend.domain.webtoon.repository.WebtoonRepository;
 import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
@@ -45,6 +46,9 @@ class WebtoonServiceTest {
 
     @Mock
     private WebtoonRepository webtoonRepository;
+
+    @Mock
+    private WebtoonGenerationRepository generationRepository;
 
     @Mock
     private AlbumRepository albumRepository;
@@ -176,6 +180,7 @@ class WebtoonServiceTest {
         when(webtoonRepository.findByIdAndUser_Id(5L, USER_ID)).thenReturn(Optional.of(webtoon));
         when(webtoonRepository.findAlbumIdsByWebtoonId(5L)).thenReturn(List.of(3L, 7L));
         when(webtoonRepository.countStoriesByWebtoonId(5L)).thenReturn(2L);
+        when(generationRepository.existsByParent_IdAndKind(50L, "REVISION")).thenReturn(true);
 
         WebtoonDetailResponse response = webtoonService.getDetail(USER_ID, 5L);
 
@@ -192,6 +197,20 @@ class WebtoonServiceTest {
         assertThat(response.isFavorite()).isTrue();
         assertThat(response.albumIds()).containsExactly(3L, 7L);
         assertThat(response.linkedStoryCount()).isEqualTo(2L);
+        assertThat(response.generationId()).isEqualTo(50L);
+        assertThat(response.revisionUsed()).isTrue();
+    }
+
+    @Test
+    void 상세_조회는_수정을_쓰지_않았으면_revisionUsed가_false이다() {
+        Webtoon webtoon = webtoon(5L, LocalDate.of(2026, 10, 27), "어제", List.of("HAPPY"));
+        when(webtoonRepository.findByIdAndUser_Id(5L, USER_ID)).thenReturn(Optional.of(webtoon));
+        when(generationRepository.existsByParent_IdAndKind(50L, "REVISION")).thenReturn(false);
+
+        WebtoonDetailResponse response = webtoonService.getDetail(USER_ID, 5L);
+
+        assertThat(response.generationId()).isEqualTo(50L);
+        assertThat(response.revisionUsed()).isFalse();
     }
 
     @Test
@@ -320,6 +339,7 @@ class WebtoonServiceTest {
 
     private Webtoon webtoon(Long id, LocalDate recordDate, String content, List<String> hashtags) {
         WebtoonGeneration generation = BeanUtils.instantiateClass(WebtoonGeneration.class);
+        ReflectionTestUtils.setField(generation, "id", 50L);
         ReflectionTestUtils.setField(generation, "resultCutImageUrls", List.of(
                 "w/" + id + "/cut-1.png", "w/" + id + "/cut-2.png", "w/" + id + "/cut-3.png"));
         ReflectionTestUtils.setField(generation, "sourceImageUrls", List.of(

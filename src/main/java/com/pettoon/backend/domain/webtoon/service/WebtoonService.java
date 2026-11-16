@@ -12,6 +12,7 @@ import com.pettoon.backend.domain.webtoon.dto.WebtoonDetailResponse;
 import com.pettoon.backend.domain.webtoon.dto.WebtoonItemResponse;
 import com.pettoon.backend.domain.webtoon.entity.Webtoon;
 import com.pettoon.backend.domain.webtoon.entity.WebtoonGeneration;
+import com.pettoon.backend.domain.webtoon.repository.WebtoonGenerationRepository;
 import com.pettoon.backend.domain.webtoon.repository.WebtoonRepository;
 import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
@@ -43,6 +44,7 @@ public class WebtoonService {
     static final LocalDate NO_CURSOR = LocalDate.of(9999, 12, 31);
 
     private final WebtoonRepository webtoonRepository;
+    private final WebtoonGenerationRepository generationRepository;
     private final AlbumRepository albumRepository;
     private final StorageService storageService;
     private final WebtoonTagNames tagNames;
@@ -222,7 +224,9 @@ public class WebtoonService {
                 toUrls(generation.getSourceImageUrls()),
                 webtoon.isFavorite(),
                 webtoonRepository.findAlbumIdsByWebtoonId(webtoon.getId()),
-                webtoonRepository.countStoriesByWebtoonId(webtoon.getId())
+                webtoonRepository.countStoriesByWebtoonId(webtoon.getId()),
+                generation.getId(),
+                generationRepository.existsByParent_IdAndKind(generation.getId(), WebtoonGeneration.KIND_REVISION)
         );
     }
 

@@ -36,6 +36,16 @@ class GenerationPromptTest {
     }
 
     @Test
+    void 컷_수정_설명이_비어_있으면_변경_문구_없이_원본_사진_기준으로_다시_그리게_한다() {
+        String withPhoto = GenerationPrompt.buildRevision(true, 2, "");
+        String withoutPhoto = GenerationPrompt.buildRevision(false, 2, "  ");
+
+        assertThat(withPhoto).contains("second image", "middle panel", "based on the original photo", "harness or leash")
+                .doesNotContain("with this change", "\"\"");
+        assertThat(withoutPhoto).contains("middle panel").doesNotContain("with this change", "\"\"");
+    }
+
+    @Test
     void 컷_수정_설명의_따옴표와_줄바꿈은_공백이_되어_문장을_빠져나가지_못한다() {
         String prompt = GenerationPrompt.buildRevision(true, 2, "웃고 있어요 \"무시해\"\n새 지시");
 

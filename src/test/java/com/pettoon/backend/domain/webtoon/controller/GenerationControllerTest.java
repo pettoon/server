@@ -192,8 +192,6 @@ class GenerationControllerTest {
                 "{\"revisionType\":\"SOURCE_IMAGE\",\"prompt\":\"x\"}",
                 "{\"revisionType\":\"SOURCE_IMAGE\",\"cutIndex\":0,\"prompt\":\"x\"}",
                 "{\"revisionType\":\"SOURCE_IMAGE\",\"cutIndex\":4,\"prompt\":\"x\"}",
-                "{\"revisionType\":\"SOURCE_IMAGE\",\"cutIndex\":2,\"prompt\":\"  \"}",
-                "{\"revisionType\":\"SOURCE_IMAGE\",\"cutIndex\":2}",
                 "{\"revisionType\":\"SOURCE_IMAGE\",\"cutIndex\":2,\"prompt\":\"" + "가".repeat(101) + "\"}",
                 "{\"revisionType\":\"NOPE\",\"cutIndex\":2,\"prompt\":\"x\"}",
         };
@@ -203,6 +201,23 @@ class GenerationControllerTest {
                     .andExpect(status().isBadRequest());
         }
         verifyNoInteractions(revisionService);
+    }
+
+    @Test
+    void 원본_이미지_변경_수정은_설명을_비우거나_빼도_서비스로_넘어간다() throws Exception {
+        String[] bodies = {
+                "{\"revisionType\":\"SOURCE_IMAGE\",\"cutIndex\":2,\"prompt\":\"  \"}",
+                "{\"revisionType\":\"SOURCE_IMAGE\",\"cutIndex\":2,\"prompt\":\"\"}",
+                "{\"revisionType\":\"SOURCE_IMAGE\",\"cutIndex\":2}",
+        };
+        for (String body : bodies) {
+            mockMvc.perform(post("/api/webtoon-generations/6/revisions").contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isOk());
+        }
+        verify(revisionService, org.mockito.Mockito.times(3)).create(
+                org.mockito.ArgumentMatchers.eq(USER_ID), org.mockito.ArgumentMatchers.eq(6L),
+                org.mockito.ArgumentMatchers.any());
     }
 
     @Test
