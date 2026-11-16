@@ -298,7 +298,7 @@ class GenerationControllerTest {
                 "{\"style\":\"LINE_ART\",\"prompt\":\"" + "가".repeat(101) + "\",\"sourceImageKeys\":[\"a\",\"b\",\"c\"]}",
                 "{\"style\":\"" + "S".repeat(31) + "\",\"sourceImageKeys\":[\"a\",\"b\",\"c\"]}",
                 "{\"style\":\"LINE_ART\",\"sourceImageKeys\":[\"a\",\"b\",\"c\"],\"replaceWebtoonId\":0}",
-                "{\"style\":\"LINE_ART\",\"sourceImageKeys\":[\"a\",\"b\",\"c\"],\"testPrompt\":\"" + "p".repeat(2001) + "\"}",
+                "{\"style\":\"LINE_ART\",\"sourceImageKeys\":[\"a\",\"b\",\"c\"],\"testPrompt\":\"" + "p".repeat(8001) + "\"}",
         };
 
         for (String body : bodies) {

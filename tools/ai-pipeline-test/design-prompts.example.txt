@@ -1,0 +1,8 @@
+# 라인아트 (현재 서버 값)
+Crude scribble doodle style: the world's most clumsy, wobbly lines, as if drawn with a mouse in MS Paint, looking almost like the pet but not quite, pixel-level amateur drawing on a plain white background, proudly sloppy. Do not draw black frame lines or borders around the panels; separate the panels with plain white space only.
+---
+# 플랫 컬러 (현재 서버 값)
+Naive minimalist flat color illustration: no outlines, no shading, no gradients, no texture. Each animal is simplified into rounded solid-color shapes with tiny dot eyes and a small nose, still recognizable by its fur color and markings. Only a few solid colors, with plain flat color shapes as the background.
+---
+# 행동 의인화 (현재 서버 값)
+Anthropomorphic style: the pets act like humans doing everyday activities, wearing simple human clothes and using human objects (cups, laptops, books, chairs), sitting and standing like people with expressive faces. Cute, soft semi-realistic rendering with warm soft lighting.

@@ -26,6 +26,7 @@ import com.pettoon.backend.domain.webtoon.repository.WebtoonRepository;
 import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
 import com.pettoon.backend.global.storage.StorageService;
+import com.pettoon.backend.global.storage.ThumbnailKeys;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -87,9 +88,11 @@ public class UserWithdrawalService {
             addKey(fileKeys, photo.getImageUrl());
         }
 
-        // 웹툰 이미지
+        // 웹툰 이미지와 목록용 축소본 (저장된 키와 규칙으로 만든 키가 같으면 한 번만 지운다)
         for (Webtoon webtoon : webtoonRepository.findByUser_Id(userId)) {
             addKey(fileKeys, webtoon.getImageUrl());
+            addKey(fileKeys, webtoon.getThumbnailKey());
+            addKey(fileKeys, ThumbnailKeys.of(webtoon.getImageUrl()));
         }
 
         // 웹툰 생성 기록 이미지
@@ -101,11 +104,13 @@ public class UserWithdrawalService {
             addKeys(fileKeys, generation.getResultCutImageUrls());
         }
 
-        // 반려동물 프로필 이미지
+        // 반려동물 프로필 이미지와 목록용 축소본
         petRepository.findByUserId(userId)
-                .ifPresent(pet ->
-                        addKey(fileKeys, pet.getProfileImageKey())
-                );
+                .ifPresent(pet -> {
+                    addKey(fileKeys, pet.getProfileImageKey());
+                    addKey(fileKeys, pet.getProfileThumbnailKey());
+                    addKey(fileKeys, ThumbnailKeys.of(pet.getProfileImageKey()));
+                });
 
         // 3. 회원 탈퇴 관련 신고 데이터 삭제
 

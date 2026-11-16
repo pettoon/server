@@ -36,13 +36,24 @@ class GenerationPromptTest {
     }
 
     @Test
-    void 컷_수정_설명이_비어_있으면_변경_문구_없이_원본_사진_기준으로_다시_그리게_한다() {
+    void 컷_수정_설명이_비어_있으면_변경_문구_없이_사진_기준으로_다시_그리게_한다() {
         String withPhoto = GenerationPrompt.buildRevision(true, 2, "");
         String withoutPhoto = GenerationPrompt.buildRevision(false, 2, "  ");
+        String newPhoto = GenerationPrompt.buildRevision(true, true, 2, "");
 
-        assertThat(withPhoto).contains("second image", "middle panel", "based on the original photo", "harness or leash")
+        assertThat(withPhoto).contains("second image", "middle panel", "based on the second image", "harness or leash")
                 .doesNotContain("with this change", "\"\"");
         assertThat(withoutPhoto).contains("middle panel").doesNotContain("with this change", "\"\"");
+        assertThat(newPhoto).contains("a new photo of the pet", "based on the second image")
+                .doesNotContain("with this change", "\"\"");
+    }
+
+    @Test
+    void 새_사진으로_고치는_수정은_둘째_이미지를_새_사진이라고_알린다() {
+        String prompt = GenerationPrompt.buildRevision(true, true, 1, "새 장면");
+
+        assertThat(prompt).contains("second image is a new photo of the pet that replaces the original photo in the top panel",
+                "\"새 장면\"", "No text.").doesNotContain("the original photo of the pet in");
     }
 
     @Test

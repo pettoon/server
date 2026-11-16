@@ -13,7 +13,9 @@ import com.pettoon.backend.domain.user.entity.User;
 import com.pettoon.backend.domain.user.repository.UserRepository;
 import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
+import com.pettoon.backend.global.image.ImageThumbnailService;
 import com.pettoon.backend.global.storage.StorageService;
+import com.pettoon.backend.global.storage.ThumbnailKeys;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -37,6 +39,7 @@ public class PetService {
     private final PetRepository petRepository;
     private final UserRepository userRepository;
     private final StorageService storageService;
+    private final ImageThumbnailService thumbnailService;
 
     private static final long MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 
@@ -115,6 +118,11 @@ public class PetService {
                     imageKey
             );
 
+            // 목록 화면용 축소본. 만들지 못해도 등록은 그대로 성공하고, 그때는 목록에 원본이 나간다.
+            if (imageKey != null) {
+                pet.updateProfileThumbnail(thumbnailService.createProfileThumbnail(imageKey, imageBytes));
+            }
+
             // 7. DB 저장
             Pet savedPet = petRepository.saveAndFlush(pet);
 
@@ -127,6 +135,7 @@ public class PetService {
                 } catch (RuntimeException cleanupException) {
                     e.addSuppressed(cleanupException);
                 }
+                deleteThumbnailQuietly(imageKey);
             }
 
             throw e;
@@ -266,6 +275,9 @@ public class PetService {
                 profileImage.getContentType()
         );
 
+        // 목록 화면용 축소본. 만들지 못해도 수정은 그대로 성공하고, 그때는 목록에 원본이 나간다.
+        String newThumbnailKey = thumbnailService.createProfileThumbnail(newImageKey, imageBytes);
+
         // 9. 트랜잭션 완료 시 이미지 정리
         try {
             TransactionSynchronizationManager.registerSynchronization(
@@ -283,6 +295,7 @@ public class PetService {
                                         e
                                 );
                             }
+                            deleteThumbnailQuietly(oldImageKey);
                         }
 
                         @Override
@@ -298,6 +311,7 @@ public class PetService {
                                             e
                                     );
                                 }
+                                deleteThumbnailQuietly(newImageKey);
                             }
                         }
                     }
@@ -310,6 +324,7 @@ public class PetService {
             } catch (RuntimeException cleanupException) {
                 e.addSuppressed(cleanupException);
             }
+            deleteThumbnailQuietly(newImageKey);
 
             throw e;
         }
@@ -323,11 +338,25 @@ public class PetService {
                 breed
         );
 
-        // 11. 프로필 이미지 Key 수정
+        // 11. 프로필 이미지 Key 수정 (이전 축소본 키는 updateProfileImage가 비운다)
         pet.updateProfileImage(newImageKey);
+        pet.updateProfileThumbnail(newThumbnailKey);
 
         // 12. DB 변경 사항 반영
         petRepository.saveAndFlush(pet);
+    }
+
+    /** 이미지의 축소본 파일을 지운다. 축소본이 없어도(원래 만들지 못한 경우) 문제없고, 실패해도 로그만 남긴다. */
+    private void deleteThumbnailQuietly(String imageKey) {
+        String thumbnailKey = ThumbnailKeys.of(imageKey);
+        if (thumbnailKey == null) {
+            return;
+        }
+        try {
+            storageService.delete(thumbnailKey);
+        } catch (RuntimeException e) {
+            log.warn("반려동물 이미지 축소본 삭제 실패 key={}", thumbnailKey);
+        }
     }
 
     // 프로필 이미지 검증

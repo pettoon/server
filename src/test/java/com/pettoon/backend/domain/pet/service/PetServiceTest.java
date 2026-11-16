@@ -13,7 +13,9 @@ import com.pettoon.backend.domain.user.entity.User;
 import com.pettoon.backend.domain.user.repository.UserRepository;
 import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
+import com.pettoon.backend.global.image.ImageThumbnailService;
 import com.pettoon.backend.global.storage.StorageService;
+import com.pettoon.backend.global.storage.ThumbnailKeys;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -50,6 +52,9 @@ class PetServiceTest {
 
     @Mock
     private StorageService storageService;
+
+    @Mock
+    private ImageThumbnailService thumbnailService;
 
     @InjectMocks
     private PetService petService;
@@ -467,6 +472,79 @@ class PetServiceTest {
 
         verify(storageService)
                 .delete(keyCaptor.getValue());
+    }
+
+    @Test
+    void 이미지로_등록하면_업로드한_사진_바이트로_축소본을_만들어_키를_함께_저장한다() {
+        // given
+        mockExistingUser();
+        mockSuccessfulSave(2L);
+        when(thumbnailService.createProfileThumbnail(anyString(), any(byte[].class)))
+                .thenAnswer(invocation -> ThumbnailKeys.of(invocation.getArgument(0)));
+
+        // when
+        petService.createPet(USER_ID, request, profileImage);
+
+        // then
+        ArgumentCaptor<String> keyCaptor = ArgumentCaptor.forClass(String.class);
+        verify(storageService).put(keyCaptor.capture(), any(byte[].class), eq("image/jpeg"));
+        String imageKey = keyCaptor.getValue();
+
+        ArgumentCaptor<byte[]> bytesCaptor = ArgumentCaptor.forClass(byte[].class);
+        verify(thumbnailService).createProfileThumbnail(eq(imageKey), bytesCaptor.capture());
+        assertThat(bytesCaptor.getValue()).isEqualTo("test image content".getBytes());
+
+        ArgumentCaptor<Pet> petCaptor = ArgumentCaptor.forClass(Pet.class);
+        verify(petRepository).saveAndFlush(petCaptor.capture());
+        assertThat(petCaptor.getValue().getProfileImageKey()).isEqualTo(imageKey);
+        assertThat(petCaptor.getValue().getProfileThumbnailKey()).isEqualTo(ThumbnailKeys.of(imageKey));
+    }
+
+    @Test
+    void 축소본을_만들지_못해도_등록은_성공하고_축소본_키는_비어_있다() {
+        // given
+        mockExistingUser();
+        mockSuccessfulSave(2L);
+        when(thumbnailService.createProfileThumbnail(anyString(), any(byte[].class))).thenReturn(null);
+
+        // when
+        PetCreateResponse response = petService.createPet(USER_ID, request, profileImage);
+
+        // then
+        assertThat(response.petId()).isEqualTo(2L);
+        ArgumentCaptor<Pet> petCaptor = ArgumentCaptor.forClass(Pet.class);
+        verify(petRepository).saveAndFlush(petCaptor.capture());
+        assertThat(petCaptor.getValue().getProfileThumbnailKey()).isNull();
+    }
+
+    @Test
+    void 이미지_없이_등록하면_축소본을_만들지_않는다() {
+        // given
+        mockExistingUser();
+        mockSuccessfulSave(2L);
+
+        // when
+        petService.createPet(USER_ID, request, null);
+
+        // then
+        verifyNoInteractions(thumbnailService);
+    }
+
+    @Test
+    void DB_저장에_실패하면_업로드한_이미지의_축소본도_삭제한다() {
+        // given
+        mockExistingUser();
+        when(petRepository.saveAndFlush(any(Pet.class))).thenThrow(new RuntimeException("DB 저장 실패"));
+
+        // when
+        assertThatThrownBy(() -> petService.createPet(USER_ID, request, profileImage))
+                .isInstanceOf(RuntimeException.class);
+
+        // then
+        ArgumentCaptor<String> keyCaptor = ArgumentCaptor.forClass(String.class);
+        verify(storageService).put(keyCaptor.capture(), any(byte[].class), eq("image/jpeg"));
+        verify(storageService).delete(keyCaptor.getValue());
+        verify(storageService).delete(ThumbnailKeys.of(keyCaptor.getValue()));
     }
 
     @Test
@@ -1008,6 +1086,112 @@ class PetServiceTest {
             // 새 이미지는 삭제하지 않아야 함
             verify(storageService, never()).delete(newImageKey);
 
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void 프로필_이미지를_수정하면_새_사진의_축소본을_저장하고_커밋_뒤_이전_사진과_축소본을_삭제한다() {
+        // given
+        Pet pet = createExistingPet();
+        pet.updateProfileThumbnail("pets/choco-thumb.jpg");
+        mockExistingPet(pet);
+        when(thumbnailService.createProfileThumbnail(anyString(), any(byte[].class)))
+                .thenAnswer(invocation -> ThumbnailKeys.of(invocation.getArgument(0)));
+
+        TransactionSynchronizationManager.initSynchronization();
+
+        try {
+            // when
+            petService.updateMyPet(USER_ID, createUpdateRequest(null, null, null, null, null),
+                    createImage("new-choco.png", "image/png"));
+
+            // then: 새 사진과 새 축소본 키가 저장된다
+            String newImageKey = pet.getProfileImageKey();
+            assertThat(newImageKey).isNotEqualTo("pets/choco.jpg");
+            assertThat(pet.getProfileThumbnailKey()).isEqualTo(ThumbnailKeys.of(newImageKey));
+            verify(thumbnailService).createProfileThumbnail(eq(newImageKey), any(byte[].class));
+
+            // DB 커밋 성공 상황 시뮬레이션
+            for (TransactionSynchronization synchronization : TransactionSynchronizationManager.getSynchronizations()) {
+                synchronization.afterCommit();
+                synchronization.afterCompletion(TransactionSynchronization.STATUS_COMMITTED);
+            }
+
+            // 이전 사진과 이전 축소본은 지우고, 새 것은 지우지 않는다
+            verify(storageService).delete("pets/choco.jpg");
+            verify(storageService).delete("pets/choco-thumb.jpg");
+            verify(storageService, never()).delete(newImageKey);
+            verify(storageService, never()).delete(ThumbnailKeys.of(newImageKey));
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void 프로필_이미지를_수정할_때_축소본을_못_만들면_이전_축소본_키를_남기지_않는다() {
+        // given
+        Pet pet = createExistingPet();
+        pet.updateProfileThumbnail("pets/choco-thumb.jpg");
+        mockExistingPet(pet);
+        when(thumbnailService.createProfileThumbnail(anyString(), any(byte[].class))).thenReturn(null);
+
+        TransactionSynchronizationManager.initSynchronization();
+
+        try {
+            // when
+            petService.updateMyPet(USER_ID, createUpdateRequest(null, null, null, null, null),
+                    createImage("new-choco.png", "image/png"));
+
+            // then
+            assertThat(pet.getProfileImageKey()).isNotEqualTo("pets/choco.jpg");
+            assertThat(pet.getProfileThumbnailKey()).isNull();
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void 이미지만_빼고_수정하면_축소본은_그대로이다() {
+        // given
+        Pet pet = createExistingPet();
+        pet.updateProfileThumbnail("pets/choco-thumb.jpg");
+        mockExistingPet(pet);
+
+        // when
+        petService.updateMyPet(USER_ID, createUpdateRequest("콩이", null, null, null, null), null);
+
+        // then
+        assertThat(pet.getProfileThumbnailKey()).isEqualTo("pets/choco-thumb.jpg");
+        verifyNoInteractions(thumbnailService);
+    }
+
+    @Test
+    void 이미지_수정중_DB가_롤백되면_새_이미지의_축소본도_삭제한다() {
+        // given
+        Pet pet = createExistingPet();
+        mockExistingPet(pet);
+        when(thumbnailService.createProfileThumbnail(anyString(), any(byte[].class)))
+                .thenAnswer(invocation -> ThumbnailKeys.of(invocation.getArgument(0)));
+
+        TransactionSynchronizationManager.initSynchronization();
+
+        try {
+            petService.updateMyPet(USER_ID, createUpdateRequest("콩이", null, null, null, null),
+                    createImage("new-choco.jpg", "image/jpeg"));
+            String newImageKey = pet.getProfileImageKey();
+
+            // DB 롤백 상황 시뮬레이션
+            for (TransactionSynchronization synchronization : TransactionSynchronizationManager.getSynchronizations()) {
+                synchronization.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
+            }
+
+            // then
+            verify(storageService).delete(newImageKey);
+            verify(storageService).delete(ThumbnailKeys.of(newImageKey));
+            verify(storageService, never()).delete("pets/choco.jpg");
+            verify(storageService, never()).delete("pets/choco-thumb.jpg");
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
         }

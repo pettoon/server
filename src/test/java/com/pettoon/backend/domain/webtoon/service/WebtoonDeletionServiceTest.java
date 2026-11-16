@@ -132,8 +132,9 @@ class WebtoonDeletionServiceTest {
 
         ArgumentCaptor<Collection<String>> keys = ArgumentCaptor.forClass(Collection.class);
         verify(cleaner).deleteAfterCommit(keys.capture());
-        assertThat(keys.getValue()).containsExactlyInAnyOrder(
-                "dev/w/target-merged.png",
+        // 저장하지 않은 키(null)는 지우기 쪽에서 걸러지므로 비교에서 뺀다
+        assertThat(keys.getValue().stream().filter(java.util.Objects::nonNull).toList()).containsExactlyInAnyOrder(
+                "dev/w/target-merged.png", "dev/w/target-merged-thumb.jpg",
                 "dev/w/c1.png", "dev/w/c2.png", "dev/w/c3.png",
                 "dev/w/s1.jpg", "dev/w/s2.jpg", "dev/w/s3.jpg",
                 "dev/story/o1.jpg",

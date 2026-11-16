@@ -20,6 +20,7 @@ import com.pettoon.backend.domain.user.repository.UserRepository;
 import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
 import com.pettoon.backend.global.storage.StorageService;
+import com.pettoon.backend.global.storage.ThumbnailKeys;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -65,28 +66,34 @@ public class StoryService {
                         CustomErrorCode.WEBTOON_NOT_FOUND
                 ));
 
-        // 3. 스토리 생성
+        // 3. 원본 사진 비공개 여부 (기본값 false = 공개)
+        boolean sourceImagesPrivate =
+                Boolean.TRUE.equals(request.sourceImagesPrivate());
+
+        // 4. 스토리 생성
         Story story = Story.create(
                 user,
                 webtoon,
                 request.content(),
-                request.visibility()
+                request.visibility(),
+                sourceImagesPrivate
         );
 
-        // 4. 스토리 저장
+        // 5. 스토리 저장
         Story savedStory = storyRepository.save(story);
 
-        // 5. 웹툰 이미지 URL 변환
+        // 6. 웹툰 이미지 URL 변환
         String imageUrl = storageService.presignGet(
                 webtoon.getImageUrl()
         );
 
-        // 6. 응답 DTO 반환
+        // 7. 응답 DTO 반환
         return new StoryCreateResponse(
                 savedStory.getId(),
                 webtoon.getId(),
                 imageUrl,
                 savedStory.getVisibility().name(),
+                savedStory.isSourceImagesPrivate(),
                 savedStory.getCreatedAt().toString()
         );
     }
@@ -114,7 +121,8 @@ public class StoryService {
         // 3. 스토리 수정
         story.update(
                 request.content(),
-                request.visibility()
+                request.visibility(),
+                request.sourceImagesPrivate()
         );
 
         // 변경 사항을 DB에 반영하고 updatedAt 갱신
@@ -134,6 +142,7 @@ public class StoryService {
                 imageUrl,
                 story.getContent(),
                 story.getVisibility().name(),
+                story.isSourceImagesPrivate(),
                 story.getUpdatedAt().toString()
         );
     }
@@ -320,7 +329,9 @@ public class StoryService {
                 .map(story -> new MyStoryItemResponse(
                         story.getId(),
                         storageService.presignGet(
-                                story.getWebtoon().getImageUrl()
+                                ThumbnailKeys.display(
+                                        story.getWebtoon().getImageUrl(),
+                                        story.getWebtoon().getThumbnailKey())
                         ),
                         story.getCreatedAt().toString()
                 ))
@@ -396,8 +407,7 @@ public class StoryService {
         String profileImageUrl = pet.getProfileImageKey() == null
                 ? null
                 : storageService.presignGet(
-                pet.getProfileImageKey()
-        );
+                        ThumbnailKeys.display(pet.getProfileImageKey(), pet.getProfileThumbnailKey()));
 
         // 6. 좋아요 수 조회
         int likeCount = Math.toIntExact(
@@ -413,6 +423,7 @@ public class StoryService {
         boolean isLiked = storyLikeRepository
                 .existsByStory_IdAndUser_Id(storyId, userId);
 
+
         // 9. 응답 DTO 반환
         return new StoryListItemResponse(
                 story.getId(),
@@ -421,12 +432,15 @@ public class StoryService {
                 pet.getName(),
                 profileImageUrl,
                 imageUrl,
+                story.isSourceImagesPrivate(),
+                getSourceImageUrls(story),
                 story.getContent(),
                 likeCount,
                 commentCount,
                 isLiked,
                 story.getCreatedAt().toString()
         );
+
     }
 
     @Transactional(readOnly = true)
@@ -513,15 +527,14 @@ public class StoryService {
 
                     // 웹툰 이미지 URL
                     String imageUrl = storageService.presignGet(
-                            webtoon.getImageUrl()
+                            ThumbnailKeys.display(webtoon.getImageUrl(), webtoon.getThumbnailKey())
                     );
 
                     // 반려동물 프로필 이미지 URL
                     String profileImageUrl = pet.getProfileImageKey() == null
                             ? null
                             : storageService.presignGet(
-                            pet.getProfileImageKey()
-                    );
+                                    ThumbnailKeys.display(pet.getProfileImageKey(), pet.getProfileThumbnailKey()));
 
                     // 좋아요 수
                     int likeCount = Math.toIntExact(
@@ -535,6 +548,7 @@ public class StoryService {
                                     userId
                             );
 
+
                     return new StoryListItemResponse(
                             story.getId(),
                             story.getUser().getId(),
@@ -542,6 +556,8 @@ public class StoryService {
                             pet.getName(),
                             profileImageUrl,
                             imageUrl,
+                            story.isSourceImagesPrivate(),
+                            getSourceImageUrls(story),
                             story.getContent(),
                             likeCount,
                             Math.toIntExact(
@@ -550,6 +566,7 @@ public class StoryService {
                             isLiked,
                             story.getCreatedAt().toString()
                     );
+
                 })
                 .toList();
 
@@ -641,15 +658,14 @@ public class StoryService {
 
                     // 웹툰 이미지 URL
                     String imageUrl = storageService.presignGet(
-                            webtoon.getImageUrl()
+                            ThumbnailKeys.display(webtoon.getImageUrl(), webtoon.getThumbnailKey())
                     );
 
                     // 반려동물 프로필 이미지 URL
                     String profileImageUrl = pet.getProfileImageKey() == null
                             ? null
                             : storageService.presignGet(
-                            pet.getProfileImageKey()
-                    );
+                                    ThumbnailKeys.display(pet.getProfileImageKey(), pet.getProfileThumbnailKey()));
 
                     // 좋아요 수
                     int likeCount = Math.toIntExact(
@@ -672,6 +688,7 @@ public class StoryService {
                                     userId
                             );
 
+
                     return new StoryListItemResponse(
                             story.getId(),
                             story.getUser().getId(),
@@ -679,12 +696,15 @@ public class StoryService {
                             pet.getName(),
                             profileImageUrl,
                             imageUrl,
+                            story.isSourceImagesPrivate(),
+                            getSourceImageUrls(story),
                             story.getContent(),
                             likeCount,
                             commentCount,
                             isLiked,
                             story.getCreatedAt().toString()
                     );
+
                 })
                 .toList();
 
@@ -829,8 +849,7 @@ public class StoryService {
         String profileImageUrl = pet.getProfileImageKey() == null
                 ? null
                 : storageService.presignGet(
-                pet.getProfileImageKey()
-        );
+                        ThumbnailKeys.display(pet.getProfileImageKey(), pet.getProfileThumbnailKey()));
 
         // 10. 응답 DTO 반환
         return new StoryCommentCreateResponse(
@@ -986,7 +1005,8 @@ public class StoryService {
             String profileImageUrl = pet == null
                     || pet.getProfileImageKey() == null
                     ? null
-                    : storageService.presignGet(pet.getProfileImageKey());
+                    : storageService.presignGet(
+                            ThumbnailKeys.display(pet.getProfileImageKey(), pet.getProfileThumbnailKey()));
 
             List<StoryCommentReplyResponse> replyResponses = new ArrayList<>();
 
@@ -1005,8 +1025,7 @@ public class StoryService {
                         || replyPet.getProfileImageKey() == null
                         ? null
                         : storageService.presignGet(
-                        replyPet.getProfileImageKey()
-                );
+                                ThumbnailKeys.display(replyPet.getProfileImageKey(), replyPet.getProfileThumbnailKey()));
 
                 replyResponses.add(new StoryCommentReplyResponse(
                         reply.getId(),
@@ -1048,6 +1067,29 @@ public class StoryService {
         );
     }
 
+    private List<String> getSourceImageUrls(Story story) {
+
+        // 1. 원본 사진 비공개라면 빈 목록 반환
+        if (story.isSourceImagesPrivate()) {
+            return List.of();
+        }
+
+        // 2. 웹툰 생성에 사용한 원본 사진 조회
+        Webtoon webtoon = story.getWebtoon();
+
+        List<String> sourceImageKeys =
+                webtoon.getGeneration().getSourceImageUrls();
+
+        // 3. 원본 사진이 없다면 빈 목록 반환
+        if (sourceImageKeys == null || sourceImageKeys.isEmpty()) {
+            return List.of();
+        }
+
+        // 4. 원본 사진 파일 키를 접근 가능한 URL로 변환
+        return sourceImageKeys.stream()
+                .map(storageService::presignGet)
+                .toList();
+    }
 
 
 }

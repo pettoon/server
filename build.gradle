@@ -31,6 +31,10 @@ dependencies {
     runtimeOnly 'com.h2database:h2'           // local 프로파일 (인메모리)
     runtimeOnly 'org.postgresql:postgresql'   // dev 프로파일 (AWS RDS)
 
+    // DB 마이그레이션 (Flyway). dev 프로파일에서만 켜집니다. src/main/resources/db/migration
+    implementation 'org.springframework.boot:spring-boot-starter-flyway'
+    runtimeOnly 'org.flywaydb:flyway-database-postgresql'
+
     // H2 Console
     developmentOnly 'org.springframework.boot:spring-boot-h2console'
 

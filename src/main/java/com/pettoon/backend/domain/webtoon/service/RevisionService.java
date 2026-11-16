@@ -36,6 +36,7 @@ public class RevisionService {
     private final StorageService storageService;
     private final GenerationJobRunner jobRunner;
     private final PromptGuard promptGuard;
+    private final ReplacementPhotoChecker photoChecker;
     private final Clock clock;
     private final TransactionTemplate transaction;
 
@@ -46,6 +47,7 @@ public class RevisionService {
                            StorageService storageService,
                            GenerationJobRunner jobRunner,
                            PromptGuard promptGuard,
+                           ReplacementPhotoChecker photoChecker,
                            Clock clock,
                            PlatformTransactionManager transactionManager) {
         this.generationRepository = generationRepository;
@@ -55,6 +57,7 @@ public class RevisionService {
         this.storageService = storageService;
         this.jobRunner = jobRunner;
         this.promptGuard = promptGuard;
+        this.photoChecker = photoChecker;
         this.clock = clock;
         this.transaction = new TransactionTemplate(transactionManager);
     }
@@ -78,26 +81,34 @@ public class RevisionService {
         }
 
         int cutIndex = request.cutIndex();
+        String newSourceKey = newSourceKeyOf(request, parent);
         String sourceKey = null;
         if (request.revisionType() == RevisionType.SOURCE_IMAGE) {
             List<String> sources = parent.getSourceImageUrls();
             if (sources == null || sources.size() != CUT_COUNT) {
                 throw new CustomException(CustomErrorCode.GENERATION_NOT_READY);
             }
-            sourceKey = sources.get(cutIndex - 1);
+            // 새 사진을 올렸으면 그 사진을, 아니면 만화를 만들 때 올린 그 컷의 원본 사진을 쓴다.
+            sourceKey = newSourceKey != null ? newSourceKey : sources.get(cutIndex - 1);
         }
-        requireExists(parent.getResultImageUrl(), sourceKey, cutKeys);
+        // 새 사진은 올라와 있는지 아래 photoChecker가 확인하므로, 부모의 파일만 미리 확인한다.
+        requireExists(parent.getResultImageUrl(), newSourceKey == null ? sourceKey : null, cutKeys);
 
         guard.checkRate(userId);
         guard.checkBudget();
         promptGuard.check(userId, prompt);
+        if (newSourceKey != null) {
+            // 이미지 생성 전에 새 사진이 내 동물 사진인지 확인한다. 아니면 수정 건과 한도 차감 없이 거절한다.
+            photoChecker.check(userId, newSourceKey, cutIndex);
+        }
 
-        Reservation reservation = reserve(userId, parentId, cutIndex, prompt.isEmpty() ? null : prompt);
+        Reservation reservation = reserve(userId, parentId, cutIndex, prompt.isEmpty() ? null : prompt, newSourceKey);
 
         try {
             jobRunner.submitRevision(new GenerationJobRunner.RevisionJob(
                     reservation.revisionId(), userId, parent.getResultImageUrl(), List.copyOf(cutKeys), sourceKey,
-                    cutIndex, GenerationPrompt.buildRevision(sourceKey != null, cutIndex, prompt)));
+                    cutIndex, GenerationPrompt.buildRevision(sourceKey != null, newSourceKey != null, cutIndex,
+                            prompt)));
         } catch (RejectedExecutionException e) {
             // 이미지 생성 API를 호출하지 않았으니, 수정 기회(생성 건당 1회)도 쓰지 않은 것으로 하려고 행을 지운다.
             transaction.executeWithoutResult(status -> generationRepository.deleteById(reservation.revisionId()));
@@ -109,6 +120,27 @@ public class RevisionService {
     }
 
     private record Reservation(Long revisionId, long remainingToday, long remainingThisMonth) {
+    }
+
+    /**
+     * 요청이 보낸 새 사진의 키. 보내지 않았으면 null이다.
+     * 원본 이미지 변경 수정(SOURCE_IMAGE)에서만 보낼 수 있고, 이 만화에 이미 쓰는 원본 사진은 보낼 수 없다.
+     * (수정 전을 고를 때 새 사진을 지우는데, 원래 사진을 지우면 안 되기 때문이다)
+     */
+    private String newSourceKeyOf(RevisionCreateRequest request, WebtoonGeneration parent) {
+        String key = request.sourceImageKey();
+        if (key == null || key.isBlank()) {
+            return null;
+        }
+        if (request.revisionType() != RevisionType.SOURCE_IMAGE) {
+            throw new CustomException(CustomErrorCode.INVALID_INPUT,
+                    "새 사진은 원본 이미지 변경 후 수정에서만 보낼 수 있어요.");
+        }
+        String trimmed = key.trim();
+        if (parent.getSourceImageUrls() != null && parent.getSourceImageUrls().contains(trimmed)) {
+            throw new CustomException(CustomErrorCode.INVALID_INPUT, "이미 쓰고 있는 사진이에요. 새로 올린 사진을 보내주세요.");
+        }
+        return trimmed;
     }
 
     /** 작업이 읽을 파일이 있는지 미리 확인해, 없으면 처리 중으로 두지 않고 바로 알린다. */
@@ -127,7 +159,7 @@ public class RevisionService {
      * 사용자 행을 잠근 채로 수정 가능 여부와 한도를 확인하고 수정 건을 저장한다.
      * 같은 사용자의 동시 요청도 수정 1회·한도를 넘지 않는다. 월 한도를 먼저 확인한다.
      */
-    private Reservation reserve(Long userId, Long parentId, int cutIndex, String prompt) {
+    private Reservation reserve(Long userId, Long parentId, int cutIndex, String prompt, String newSourceKey) {
         return transaction.execute(status -> {
             generationRepository.findUserForUpdate(userId)
                     .orElseThrow(() -> new CustomException(CustomErrorCode.INVALID_INPUT));
@@ -147,7 +179,7 @@ public class RevisionService {
             WebtoonGeneration parent = generationRepository.findById(parentId)
                     .orElseThrow(() -> new CustomException(CustomErrorCode.GENERATION_NOT_FOUND));
             WebtoonGeneration revision = generationRepository.save(WebtoonGeneration.createRevision(
-                    parent, cutIndex, prompt, LocalDateTime.now(clock)));
+                    parent, cutIndex, prompt, LocalDateTime.now(clock), newSourceKey));
             return new Reservation(revision.getId(),
                     quotaProperties.dailyLimit() - usedToday - 1,
                     quotaProperties.monthlyLimit() - usedThisMonth - 1);

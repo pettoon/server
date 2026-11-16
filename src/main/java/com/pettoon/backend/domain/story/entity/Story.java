@@ -43,29 +43,39 @@ public class Story extends BaseEntity {
     @Column(name = "visibility", nullable = false, length = 20)
     private StoryVisibility visibility;
 
+    @Column(name = "source_images_private", nullable = false)
+    private boolean sourceImagesPrivate = false;
+
     public static Story create(
             User user,
             Webtoon webtoon,
             String content,
-            StoryVisibility visibility
+            StoryVisibility visibility,
+            boolean sourceImagesPrivate
     ) {
         Story story = new Story();
         story.user = user;
         story.webtoon = webtoon;
         story.content = content;
         story.visibility = visibility;
+        story.sourceImagesPrivate=sourceImagesPrivate;
 
         return story;
     }
 
 
-    public void update(String content, StoryVisibility visibility) {
+    public void update(String content, StoryVisibility visibility,
+                       Boolean sourceImagesPrivate) {
         if (content != null) {
             this.content = content;
         }
 
         if (visibility != null) {
             this.visibility = visibility;
+        }
+
+        if (sourceImagesPrivate != null){
+            this.sourceImagesPrivate = sourceImagesPrivate;
         }
     }
 

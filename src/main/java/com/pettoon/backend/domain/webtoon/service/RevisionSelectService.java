@@ -9,7 +9,9 @@ import com.pettoon.backend.domain.webtoon.repository.WebtoonGenerationRepository
 import com.pettoon.backend.domain.webtoon.repository.WebtoonRepository;
 import com.pettoon.backend.global.exception.CustomErrorCode;
 import com.pettoon.backend.global.exception.CustomException;
+import com.pettoon.backend.global.image.ImageThumbnailService;
 import com.pettoon.backend.global.storage.AfterCommitStorageCleaner;
+import com.pettoon.backend.global.storage.ThumbnailKeys;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -33,10 +35,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class RevisionSelectService {
 
+    private static final int CUT_COUNT = 3;
+
     private final WebtoonGenerationRepository generationRepository;
     private final WebtoonRepository webtoonRepository;
     private final WebtoonService webtoonService;
     private final AfterCommitStorageCleaner storageCleaner;
+    private final ImageThumbnailService thumbnailService;
 
     public RevisionSelectResponse select(Long userId, Long revisionId, RevisionChoice use) {
         // 같은 사용자의 저장(D-4)·삭제와 엇갈리지 않게 사용자 행을 먼저 잠근다.
@@ -86,7 +91,23 @@ public class RevisionSelectService {
 
         parent.replaceResult(revision.getResultImageUrl(), revision.getResultCutImageUrls());
         webtoonRepository.findByGeneration_Id(parent.getId())
-                .ifPresent(webtoon -> webtoon.changeImage(revision.getResultImageUrl()));
+                .ifPresent(webtoon -> {
+                    // 이전 이미지의 축소본도 쓸모가 없어지므로 커밋 뒤에 함께 지운다. (changeImage가 키를 비우기 전에 담는다)
+                    // 저장된 키와 규칙으로 만든 키가 같으면 한 번만 지워진다. 저장 전인 생성 건은 축소본이 없어 여기에 오지 않는다.
+                    oldFiles.add(webtoon.getThumbnailKey());
+                    oldFiles.add(ThumbnailKeys.of(webtoon.getImageUrl()));
+                    webtoon.changeImage(revision.getResultImageUrl());
+                    // 새 이미지의 축소본을 만들고, 못 만들면 목록에는 원본이 나간다.
+                    webtoon.updateThumbnail(thumbnailService.createWebtoonThumbnail(revision.getResultImageUrl()));
+                });
+
+        // 새 사진으로 고쳤다면 그 컷의 원본 사진도 새 사진으로 바꾼다. 상세·스토리의 원본 이미지가 이 값을 따라간다.
+        if (revision.hasNewSourceImage() && parent.getSourceImageUrls() != null
+                && parent.getSourceImageUrls().size() == CUT_COUNT) {
+            oldFiles.add(parent.getSourceImageUrls().get(revision.getTargetCut() - 1));
+            parent.replaceSourceImage(revision.getTargetCut(), revision.getSourceImageUrls().get(0));
+            revision.clearSourceImages();
+        }
 
         storageCleaner.deleteAfterCommit(oldFiles);
     }
@@ -97,6 +118,10 @@ public class RevisionSelectService {
         files.add(revision.getResultImageUrl());
         if (revision.getResultCutImageUrls() != null) {
             files.addAll(revision.getResultCutImageUrls());
+        }
+        // 새로 올린 사진도 쓰지 않으므로 지운다. (이 만화의 원래 원본 사진과는 다른 파일임을 E-1에서 확인했다)
+        if (revision.hasNewSourceImage()) {
+            files.addAll(revision.getSourceImageUrls());
         }
         revision.clearFiles();
         storageCleaner.deleteAfterCommit(files);

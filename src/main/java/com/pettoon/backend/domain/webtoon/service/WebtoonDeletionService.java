@@ -4,6 +4,7 @@ import com.pettoon.backend.domain.story.entity.Story;
 import com.pettoon.backend.domain.webtoon.entity.Webtoon;
 import com.pettoon.backend.domain.webtoon.entity.WebtoonGeneration;
 import com.pettoon.backend.global.storage.AfterCommitStorageCleaner;
+import com.pettoon.backend.global.storage.ThumbnailKeys;
 import jakarta.persistence.EntityManager;
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -18,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>한 트랜잭션에서 story_comment_likes → story_comments(답글 먼저) → story_likes → stories → album_webtoons →
  * webtoons 순서로 지운다. 개발 DB의 스토리 외래키에는 ON DELETE 규칙이 없어서 이 순서를 코드가 지켜야 한다.
- * 파일(합성 이미지, 컷, 원본 사진, 지워진 스토리의 원본 사진)은 커밋 뒤에 지운다.
+ * 파일(합성 이미지와 그 축소본, 컷, 원본 사진, 지워진 스토리의 원본 사진)은 커밋 뒤에 지운다.
  * 생성 건(webtoon_generations) 행은 한도 집계에 쓰이므로 남기고, 파일 참조만 비운다.
  */
 @Service
@@ -34,6 +35,10 @@ public class WebtoonDeletionService {
         Long webtoonId = webtoon.getId();
         Set<String> files = new LinkedHashSet<>();
         files.add(webtoon.getImageUrl());
+        // 목록용 축소본도 함께 지운다. DB에 저장한 키와 규칙으로 만든 키가 같으면 한 번만 지우고,
+        // 키를 저장하지 못했지만 파일은 남은 경우도 규칙으로 찾아 지운다.
+        files.add(webtoon.getThumbnailKey());
+        files.add(ThumbnailKeys.of(webtoon.getImageUrl()));
 
         WebtoonGeneration generation = webtoon.getGeneration();
         if (generation != null) {
@@ -51,6 +56,8 @@ public class WebtoonDeletionService {
             for (WebtoonGeneration revision : revisions) {
                 files.add(revision.getResultImageUrl());
                 addAll(files, revision.getResultCutImageUrls());
+                // 선택하지 않고 남은 새 사진(원본 이미지 변경 수정에서 올린 사진)도 정리한다.
+                addAll(files, revision.getSourceImageUrls());
                 revision.clearFiles();
             }
         }

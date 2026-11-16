@@ -1,2 +1,7 @@
 jwt:
   secret: pettoon-test-only-jwt-secret-key-12345678901234567890
+
+# 테스트에서는 시작할 때 축소본을 채우는 백그라운드 작업을 켜지 않는다
+pettoon:
+  thumbnail:
+    backfill: false
