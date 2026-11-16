@@ -7,6 +7,11 @@ import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "stories")
@@ -28,6 +33,11 @@ public class Story extends BaseEntity {
 
     @Column(name = "content", length = 100)
     private String content;
+
+    // 스토리에 올린 원본 사진(최대 3장). DB는 006에서 jsonb NOT NULL 기본 '[]'
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "source_image_urls", nullable = false)
+    private List<String> sourceImageUrls = new ArrayList<>();
 
     @Enumerated(EnumType.STRING)
     @Column(name = "visibility", nullable = false, length = 20)
