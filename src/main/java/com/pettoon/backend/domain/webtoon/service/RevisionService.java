@@ -63,6 +63,12 @@ public class RevisionService {
     }
 
     public GenerationCreateResponse create(Long userId, Long parentId, RevisionCreateRequest request) {
+        // 원본 이미지 변경은 사진만 바꿔 다시 그릴 수 있어 설명을 비워도 되고, 완성된 결과에서 수정은 설명이 필수다.
+        String prompt = request.prompt() == null ? "" : request.prompt().trim();
+        if (prompt.isEmpty() && request.revisionType() != RevisionType.SOURCE_IMAGE) {
+            throw new CustomException(CustomErrorCode.INVALID_INPUT, "수정 내용은 필수입니다.");
+        }
+
         WebtoonGeneration parent = generationRepository.findByIdAndUser_Id(parentId, userId)
                 .orElseThrow(() -> new CustomException(CustomErrorCode.GENERATION_NOT_FOUND));
         if (parent.isRevision()) {
@@ -90,19 +96,19 @@ public class RevisionService {
 
         guard.checkRate(userId);
         guard.checkBudget();
-        promptGuard.check(userId, request.prompt());
+        promptGuard.check(userId, prompt);
         if (newSourceKey != null) {
             // 이미지 생성 전에 새 사진이 내 동물 사진인지 확인한다. 아니면 수정 건과 한도 차감 없이 거절한다.
             photoChecker.check(userId, newSourceKey, cutIndex);
         }
 
-        Reservation reservation = reserve(userId, parentId, cutIndex, request.prompt().trim(), newSourceKey);
+        Reservation reservation = reserve(userId, parentId, cutIndex, prompt.isEmpty() ? null : prompt, newSourceKey);
 
         try {
             jobRunner.submitRevision(new GenerationJobRunner.RevisionJob(
                     reservation.revisionId(), userId, parent.getResultImageUrl(), List.copyOf(cutKeys), sourceKey,
                     cutIndex, GenerationPrompt.buildRevision(sourceKey != null, newSourceKey != null, cutIndex,
-                            request.prompt())));
+                            prompt)));
         } catch (RejectedExecutionException e) {
             // 이미지 생성 API를 호출하지 않았으니, 수정 기회(생성 건당 1회)도 쓰지 않은 것으로 하려고 행을 지운다.
             transaction.executeWithoutResult(status -> generationRepository.deleteById(reservation.revisionId()));
