@@ -40,6 +40,7 @@
 | 019 | `019_alter_common_codes_add_option_value.sql` | `common_codes.option_value`(그림체별 이미지 생성 문구) 추가와 그림체 3개의 문구. 개발 DB 반영(2026-11-05, 사용자 승인). **이 컬럼을 읽는 JAR보다 먼저 실행** | D-1, L-1 |
 | 020 | `020_alter_common_codes_option_value_text.sql` | `common_codes.option_value`를 varchar(1000)에서 text로 확장(디자인팀 7천자 프롬프트용). 개발 DB 반영 확인(2026-11-14 읽기 전용 조회로 `option_value`가 text임을 확인) | D-1, L-1 |
 | 021 | **Flyway** `src/main/resources/db/migration/V21__add_thumbnail_key_to_webtoons_and_pets.sql` | `webtoons.thumbnail_key`, `pets.profile_thumbnail_key`(목록용 축소본 키, NULL 허용). **서버가 시작될 때 자동 적용(수동 실행 불필요)** | [S3 가이드 11장](../S3_이미지_업로드_가이드.md) |
+| 022 | **Flyway** `src/main/resources/db/migration/V22__add_source_image_columns_to_stories.sql` | `stories.source_image_urls`(jsonb, 기본 `[]`), `stories.source_images_private`(boolean, 기본 `false`). 006의 `source_image_urls`가 개발 DB에 빠져 있어 스토리 저장·조회가 실패했던 것을 고침(2026-11-17). 이미 직접 만든 DB에서도 실패하지 않음. **서버가 시작될 때 자동 적용** | I-1, J-2 |
 | - | `seed_dev_test_data.sql` | 개발 DB 테스트 데이터(홈·캘린더·앨범·만화 생성 시험용). 번호 SQL이 아니라 필요할 때만 실행 | - |
 
 엔티티 코드는 [ENTITY_수정안.md](ENTITY_수정안.md)에 있습니다. SQL과 엔티티는 **같은 변경**이므로 함께 반영해야 합니다.
