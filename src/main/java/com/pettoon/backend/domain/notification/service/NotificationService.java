@@ -82,11 +82,15 @@ public class NotificationService {
                                 ThumbnailKeys.display(pet.getProfileImageKey(), pet.getProfileThumbnailKey()));
                     }
 
+                    String actorName = pet != null
+                            ? pet.getName()
+                            : notification.getActor().getNickname();
+
                     return new NotificationResponse(
                             notification.getId(),
                             notification.getType(),
                             actorId,
-                            notification.getActor().getNickname(),
+                            actorName,
                             profileImageUrl,
                             notification.getTitle(),
                             notification.getBody(),
@@ -140,13 +144,21 @@ public class NotificationService {
             }
         }
 
+        // 알림 발신자의 반려동물 이름 조회
+        String actorName = petRepository.findByUserIdIn(List.of(actor.getId()))
+                .stream()
+                .findFirst()
+                .map(Pet::getName)
+                .orElseGet(actor::getNickname);
+
         // 알림 생성 및 저장
         Notification notification = Notification.create(
                 recipient,
                 actor,
                 story,
                 type,
-                commentContent
+                commentContent,
+                actorName
         );
 
         notificationRepository.save(notification);

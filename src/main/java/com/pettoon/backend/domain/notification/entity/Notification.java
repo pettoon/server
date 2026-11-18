@@ -54,7 +54,8 @@ public class Notification extends BaseEntity {
             User actor,
             Story story,
             NotificationType type,
-            String commentContent
+            String commentContent,
+            String actorName
     ) {
         Notification notification = new Notification();
 
@@ -63,7 +64,7 @@ public class Notification extends BaseEntity {
         notification.story = story;
         notification.type = type;
 
-        String nickname = actor.getNickname();
+        String nickname = actorName;
 
         switch (type) {
             case LIKE -> {
