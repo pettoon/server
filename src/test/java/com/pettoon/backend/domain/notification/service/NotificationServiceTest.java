@@ -7,6 +7,7 @@ import com.pettoon.backend.domain.notification.entity.NotificationType;
 import com.pettoon.backend.domain.notification.event.NotificationCreatedEvent;
 import com.pettoon.backend.domain.notification.repository.NotificationRepository;
 import com.pettoon.backend.domain.notification.repository.NotificationSettingRepository;
+import com.pettoon.backend.domain.pet.entity.Pet;
 import com.pettoon.backend.domain.pet.repository.PetRepository;
 import com.pettoon.backend.domain.story.entity.Story;
 import com.pettoon.backend.domain.user.entity.User;
@@ -20,6 +21,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -62,6 +64,13 @@ class NotificationServiceTest {
     @Test
     void 팔로우_알림을_생성한다() {
         // given
+        Pet pet = mock(Pet.class);
+
+        when(pet.getName()).thenReturn("초코");
+
+        when(petRepository.findByUserIdIn(List.of(actor.getId())))
+                .thenReturn(List.of(pet));
+
         when(notificationSettingRepository.findByUser_Id(1L))
                 .thenReturn(Optional.empty());
 
@@ -90,11 +99,19 @@ class NotificationServiceTest {
         assertThat(event.recipientId()).isEqualTo(1L);
         assertThat(event.title()).isEqualTo(notification.getTitle());
         assertThat(event.body()).isEqualTo(notification.getBody());
+        assertThat(notification.getTitle())
+                .isEqualTo("초코님이 날 팔로잉했어요");
     }
 
     @Test
     void 좋아요_알림을_생성한다() {
         // given
+        Pet pet = mock(Pet.class);
+
+        when(pet.getName()).thenReturn("초코");
+
+        when(petRepository.findByUserIdIn(List.of(actor.getId())))
+                .thenReturn(List.of(pet));
         Story story = mock(Story.class);
 
         when(notificationSettingRepository.findByUser_Id(1L))
@@ -110,11 +127,19 @@ class NotificationServiceTest {
 
         assertThat(notification.getType()).isEqualTo(NotificationType.LIKE);
         assertThat(notification.getStory()).isEqualTo(story);
+        assertThat(notification.getBody())
+                .isEqualTo("초코님이 내 게시글에 좋아요를 눌렀어요.");
     }
 
     @Test
     void 댓글_알림을_생성한다() {
         // given
+        Pet pet = mock(Pet.class);
+
+        when(pet.getName()).thenReturn("초코");
+
+        when(petRepository.findByUserIdIn(List.of(actor.getId())))
+                .thenReturn(List.of(pet));
         Story story = mock(Story.class);
         String content = "정말 귀여워요!";
 
@@ -131,6 +156,8 @@ class NotificationServiceTest {
 
         assertThat(notification.getType()).isEqualTo(NotificationType.COMMENT);
         assertThat(notification.getBody()).isEqualTo(content);
+        assertThat(notification.getTitle())
+                .isEqualTo("초코님이 내 게시글에 댓글을 남겼어요");
     }
 
     @Test
