@@ -1,5 +1,6 @@
 package com.pettoon.backend.domain.webtoon.service;
 
+import com.pettoon.backend.domain.user.entity.User;
 import com.pettoon.backend.domain.webtoon.dto.GenerationCreateResponse;
 import com.pettoon.backend.domain.webtoon.dto.RevisionCreateRequest;
 import com.pettoon.backend.domain.webtoon.dto.RevisionType;
@@ -161,18 +162,20 @@ public class RevisionService {
      */
     private Reservation reserve(Long userId, Long parentId, int cutIndex, String prompt, String newSourceKey) {
         return transaction.execute(status -> {
-            generationRepository.findUserForUpdate(userId)
+            User user = generationRepository.findUserForUpdate(userId)
                     .orElseThrow(() -> new CustomException(CustomErrorCode.INVALID_INPUT));
 
             if (generationRepository.existsByParent_IdAndKind(parentId, WebtoonGeneration.KIND_REVISION)) {
                 throw new CustomException(CustomErrorCode.REVISION_ALREADY_USED);
             }
-            long usedThisMonth = quotaService.usedThisMonth(userId);
-            if (usedThisMonth >= quotaProperties.monthlyLimit()) {
+            // 스토어 검수 계정은 일·월 한도를 적용하지 않는다(수정 1회 제한과 서비스 전체 예산은 그대로)
+            boolean unlimited = user.isReviewAccount();
+            long usedThisMonth = unlimited ? 0 : quotaService.usedThisMonth(userId);
+            if (!unlimited && usedThisMonth >= quotaProperties.monthlyLimit()) {
                 throw new CustomException(CustomErrorCode.MONTHLY_LIMIT_EXCEEDED);
             }
-            long usedToday = quotaService.usedToday(userId);
-            if (usedToday >= quotaProperties.dailyLimit()) {
+            long usedToday = unlimited ? 0 : quotaService.usedToday(userId);
+            if (!unlimited && usedToday >= quotaProperties.dailyLimit()) {
                 throw new CustomException(CustomErrorCode.DAILY_LIMIT_EXCEEDED);
             }
 
@@ -181,8 +184,8 @@ public class RevisionService {
             WebtoonGeneration revision = generationRepository.save(WebtoonGeneration.createRevision(
                     parent, cutIndex, prompt, LocalDateTime.now(clock), newSourceKey));
             return new Reservation(revision.getId(),
-                    quotaProperties.dailyLimit() - usedToday - 1,
-                    quotaProperties.monthlyLimit() - usedThisMonth - 1);
+                    unlimited ? GenerationQuotaService.UNLIMITED : quotaProperties.dailyLimit() - usedToday - 1,
+                    unlimited ? GenerationQuotaService.UNLIMITED : quotaProperties.monthlyLimit() - usedThisMonth - 1);
         });
     }
 }

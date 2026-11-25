@@ -398,4 +398,27 @@ class RevisionServiceTest {
 
         verify(generationRepository).deleteById(55L);
     }
+
+    @Test
+    void 검수_계정은_일_월_한도를_넘어도_수정할_수_있다() {
+        WebtoonGeneration parent = succeededParent();
+        when(generationRepository.findByIdAndUser_Id(6L, USER_ID)).thenReturn(Optional.of(parent));
+        stubFilesExist();
+        User reviewer = mock(User.class);
+        when(reviewer.isReviewAccount()).thenReturn(true);
+        when(generationRepository.findUserForUpdate(USER_ID)).thenReturn(Optional.of(reviewer));
+        when(generationRepository.existsByParent_IdAndKind(6L, "REVISION")).thenReturn(false);
+        when(generationRepository.findById(6L)).thenReturn(Optional.of(parent));
+        when(generationRepository.save(any(WebtoonGeneration.class))).thenAnswer(invocation -> {
+            WebtoonGeneration saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", 56L);
+            return saved;
+        });
+
+        service.create(USER_ID, 6L, request(RevisionType.SOURCE_IMAGE, 1));
+
+        verify(quotaService, never()).usedToday(any());
+        verify(quotaService, never()).usedThisMonth(any());
+        verify(jobRunner).submitRevision(any());
+    }
 }

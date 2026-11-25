@@ -14,6 +14,9 @@ import java.time.LocalDateTime;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class User extends BaseEntity {
 
+    /** 스토어 검수용 로그인(ReviewLoginService)이 쓰는 예약 값. 실제 카카오 ID는 양수라서 겹치지 않는다. */
+    public static final long REVIEW_KAKAO_ID = -1L;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -57,6 +60,11 @@ public class User extends BaseEntity {
     ) {
         this.refreshTokenHash = refreshTokenHash;
         this.refreshTokenExpiresAt = refreshTokenExpiresAt;
+    }
+
+    /** 스토어 검수용 계정인지. 검수 계정은 만화 생성 한도를 적용하지 않는다. */
+    public boolean isReviewAccount() {
+        return kakaoId != null && kakaoId == REVIEW_KAKAO_ID;
     }
 
     public void clearRefreshToken() {

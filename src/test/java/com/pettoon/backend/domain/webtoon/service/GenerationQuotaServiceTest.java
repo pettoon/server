@@ -1,5 +1,7 @@
 package com.pettoon.backend.domain.webtoon.service;
 
+import com.pettoon.backend.domain.user.entity.User;
+import com.pettoon.backend.domain.user.repository.UserRepository;
 import com.pettoon.backend.domain.webtoon.dto.GenerationQuotaResponse;
 import com.pettoon.backend.domain.webtoon.repository.WebtoonGenerationRepository;
 import org.junit.jupiter.api.Test;
@@ -23,9 +25,12 @@ class GenerationQuotaServiceTest {
     @Mock
     private WebtoonGenerationRepository generationRepository;
 
+    @Mock
+    private UserRepository userRepository;
+
     private GenerationQuotaService service(Instant now) {
         return new GenerationQuotaService(generationRepository, new GenerationQuotaProperties(2, 20, 10000, 25, 10),
-                Clock.fixed(now, KST));
+                Clock.fixed(now, KST), userRepository);
     }
 
     @Test
@@ -76,5 +81,21 @@ class GenerationQuotaServiceTest {
 
         assertThat(quota.daily().remaining()).isZero();
         assertThat(quota.monthly().remaining()).isZero();
+    }
+
+    @Test
+    void 검수_계정은_한도가_없는_값으로_돌려주고_사용량을_세지_않는다() {
+        GenerationQuotaService service = service(Instant.parse("2026-10-28T05:30:00Z"));
+        User reviewer = org.mockito.Mockito.mock(User.class);
+        when(reviewer.isReviewAccount()).thenReturn(true);
+        when(userRepository.findById(9L)).thenReturn(java.util.Optional.of(reviewer));
+
+        GenerationQuotaResponse quota = service.getQuota(9L);
+
+        assertThat(quota.daily().limit()).isEqualTo(GenerationQuotaService.UNLIMITED);
+        assertThat(quota.daily().remaining()).isEqualTo(GenerationQuotaService.UNLIMITED);
+        assertThat(quota.daily().resetAt()).isEqualTo("2026-10-29T00:00:00+09:00");
+        assertThat(quota.monthly().remaining()).isEqualTo(GenerationQuotaService.UNLIMITED);
+        org.mockito.Mockito.verifyNoInteractions(generationRepository);
     }
 }

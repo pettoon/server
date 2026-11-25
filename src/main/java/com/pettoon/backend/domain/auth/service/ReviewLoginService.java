@@ -42,8 +42,7 @@ import java.util.HexFormat;
 @Service
 public class ReviewLoginService {
 
-    /** 실제 카카오 ID는 양수라서 겹치지 않는 예약 값 */
-    static final long REVIEW_KAKAO_ID = -1L;
+    static final long REVIEW_KAKAO_ID = User.REVIEW_KAKAO_ID;
     static final int MAX_FAILURES = 10;
     static final Duration FAILURE_WINDOW = Duration.ofMinutes(10);
 
