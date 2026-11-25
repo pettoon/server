@@ -391,4 +391,28 @@ class GenerationServiceTest {
         assertThat(holder[0].getAiRequestedAt()).as("AI를 호출하지 않았으니 한도에서 빠진다").isNull();
         assertThat(holder[0].getStatus()).isEqualTo("FAILED");
     }
+
+    @Test
+    void 검수_계정은_일_월_한도를_넘어도_만들_수_있고_사용량을_세지_않는다() {
+        stubUntilClassify(ALL_ANIMALS);
+        when(user.isReviewAccount()).thenReturn(true);
+        when(generationRepository.findUserForUpdate(USER_ID)).thenReturn(java.util.Optional.of(user));
+        when(generationRepository.save(any(WebtoonGeneration.class))).thenAnswer(invocation -> {
+            WebtoonGeneration saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", 78L);
+            return saved;
+        });
+
+        GenerationCreateResponse response = service.create(USER_ID, request("LINE_ART", null, KEYS));
+
+        assertThat(response.generationId()).isEqualTo(78L);
+        assertThat(response.remainingToday()).isEqualTo(GenerationQuotaService.UNLIMITED);
+        assertThat(response.remainingThisMonth()).isEqualTo(GenerationQuotaService.UNLIMITED);
+        verify(quotaService, never()).usedToday(any());
+        verify(quotaService, never()).usedThisMonth(any());
+        // 서비스 전체 예산과 1분 호출 제한은 검수 계정에도 적용한다
+        verify(guard).checkRate(USER_ID);
+        verify(guard).checkBudget();
+        verify(jobRunner).submit(any());
+    }
 }
