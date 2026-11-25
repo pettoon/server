@@ -231,12 +231,14 @@ public class GenerationService {
             User user = generationRepository.findUserForUpdate(userId)
                     .orElseThrow(() -> new CustomException(CustomErrorCode.INVALID_INPUT));
 
-            long usedThisMonth = quotaService.usedThisMonth(userId);
-            if (usedThisMonth >= quotaProperties.monthlyLimit()) {
+            // 스토어 검수 계정은 일·월 한도를 적용하지 않는다(서비스 전체 예산과 1분 호출 제한은 그대로 적용)
+            boolean unlimited = user.isReviewAccount();
+            long usedThisMonth = unlimited ? 0 : quotaService.usedThisMonth(userId);
+            if (!unlimited && usedThisMonth >= quotaProperties.monthlyLimit()) {
                 throw new CustomException(CustomErrorCode.MONTHLY_LIMIT_EXCEEDED);
             }
-            long usedToday = quotaService.usedToday(userId);
-            if (usedToday >= quotaProperties.dailyLimit()) {
+            long usedToday = unlimited ? 0 : quotaService.usedToday(userId);
+            if (!unlimited && usedToday >= quotaProperties.dailyLimit()) {
                 throw new CustomException(CustomErrorCode.DAILY_LIMIT_EXCEEDED);
             }
 
@@ -245,8 +247,8 @@ public class GenerationService {
             WebtoonGeneration generation = generationRepository.save(WebtoonGeneration.create(
                     user, pet, story, style, keys, recordDate, now));
             return new Reservation(generation.getId(),
-                    quotaProperties.dailyLimit() - usedToday - 1,
-                    quotaProperties.monthlyLimit() - usedThisMonth - 1);
+                    unlimited ? GenerationQuotaService.UNLIMITED : quotaProperties.dailyLimit() - usedToday - 1,
+                    unlimited ? GenerationQuotaService.UNLIMITED : quotaProperties.monthlyLimit() - usedThisMonth - 1);
         });
     }
 

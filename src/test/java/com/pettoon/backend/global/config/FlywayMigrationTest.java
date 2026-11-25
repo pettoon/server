@@ -39,12 +39,20 @@ class FlywayMigrationTest {
         devConfig = yaml.getObject();
     }
 
-    /** 마이그레이션 적용 전의 개발 DB처럼, 020번까지 반영된 기존 테이블만 있는 상태 */
+    /**
+     * 마이그레이션 적용 전의 개발 DB처럼, 020번까지 반영된 기존 테이블만 있는 상태.
+     * stories는 실제 개발 DB와 같다: source_images_private는 직접 만들어 두었고 source_image_urls는 없다.
+     * (H2에는 jsonb 타입이 없어, PostgreSQL용 V22 SQL이 그대로 돌도록 같은 이름의 타입을 만들어 둔다)
+     */
     private void createExistingTables() {
+        jdbc.execute("CREATE DOMAIN IF NOT EXISTS jsonb AS JSON");
         jdbc.execute("CREATE TABLE webtoons (id BIGINT PRIMARY KEY, image_url TEXT NOT NULL)");
         jdbc.execute("CREATE TABLE pets (id BIGINT PRIMARY KEY, profile_image_key VARCHAR(500))");
+        jdbc.execute("CREATE TABLE stories (id BIGINT PRIMARY KEY, content VARCHAR(100), "
+                + "source_images_private BOOLEAN NOT NULL DEFAULT FALSE)");
         jdbc.update("INSERT INTO webtoons (id, image_url) VALUES (1, 'dev/webtoon-result/1/1/merged.png')");
         jdbc.update("INSERT INTO pets (id, profile_image_key) VALUES (1, 'pets/a.jpg')");
+        jdbc.update("INSERT INTO stories (id, content) VALUES (1, '기존 스토리')");
     }
 
     /** application-dev.yaml의 spring.flyway.* 값으로 Flyway를 만든다. */
@@ -83,12 +91,12 @@ class FlywayMigrationTest {
     }
 
     @Test
-    void 기존_테이블이_있는_DB에_붙이면_baseline_뒤에_21번만_적용하고_기존_데이터는_그대로다() {
+    void 기존_테이블이_있는_DB에_붙이면_baseline_뒤에_21번과_22번을_적용하고_기존_데이터는_그대로다() {
         createExistingTables();
 
         var result = flywayFromDevConfig().migrate();
 
-        assertThat(result.migrationsExecuted).isEqualTo(1);
+        assertThat(result.migrationsExecuted).isEqualTo(2);
         assertThat(columnExists("webtoons", "thumbnail_key")).isTrue();
         assertThat(columnExists("pets", "profile_thumbnail_key")).isTrue();
 
@@ -98,11 +106,35 @@ class FlywayMigrationTest {
         assertThat(webtoon.get("THUMBNAIL_KEY")).isNull();
         assertThat(jdbc.queryForObject("SELECT profile_thumbnail_key FROM pets WHERE id = 1", String.class)).isNull();
 
-        // 이력: 20번 baseline, 그다음 21번 성공
+        // V22: 없던 source_image_urls가 생기고, 이미 있던 source_images_private와 기존 행은 그대로다
+        assertThat(columnExists("stories", "source_image_urls")).isTrue();
+        assertThat(columnExists("stories", "source_images_private")).isTrue();
+        assertThat(jdbc.queryForObject("SELECT content FROM stories WHERE id = 1", String.class)).isEqualTo("기존 스토리");
+        assertThat(jdbc.queryForObject("SELECT source_images_private FROM stories WHERE id = 1", Boolean.class)).isFalse();
+        assertThat(jdbc.queryForObject("SELECT source_image_urls IS NOT NULL FROM stories WHERE id = 1", Boolean.class))
+                .as("기존 행도 NOT NULL 기본값으로 채워진다").isTrue();
+
+        // 이력: 20번 baseline, 그다음 21번과 22번 성공
         List<MigrationInfo> applied = List.of(flywayFromDevConfig().info().applied());
-        assertThat(applied).extracting(info -> info.getVersion().getVersion()).contains("20", "21");
-        MigrationInfo v21 = applied.stream().filter(i -> "21".equals(i.getVersion().getVersion())).findFirst().orElseThrow();
-        assertThat(v21.getState()).isEqualTo(MigrationState.SUCCESS);
+        assertThat(applied).extracting(info -> info.getVersion().getVersion()).contains("20", "21", "22");
+        for (String version : List.of("21", "22")) {
+            MigrationInfo info = applied.stream().filter(i -> version.equals(i.getVersion().getVersion()))
+                    .findFirst().orElseThrow();
+            assertThat(info.getState()).isEqualTo(MigrationState.SUCCESS);
+        }
+    }
+
+    @Test
+    void 스토리_컬럼이_둘_다_없는_DB에도_22번이_두_컬럼을_만든다() {
+        createExistingTables();
+        jdbc.execute("ALTER TABLE stories DROP COLUMN source_images_private");
+
+        var result = flywayFromDevConfig().migrate();
+
+        assertThat(result.success).isTrue();
+        assertThat(columnExists("stories", "source_image_urls")).isTrue();
+        assertThat(columnExists("stories", "source_images_private")).isTrue();
+        assertThat(jdbc.queryForObject("SELECT source_images_private FROM stories WHERE id = 1", Boolean.class)).isFalse();
     }
 
     @Test
@@ -122,11 +154,14 @@ class FlywayMigrationTest {
         createExistingTables();
         jdbc.execute("ALTER TABLE webtoons ADD COLUMN thumbnail_key TEXT");
         jdbc.execute("ALTER TABLE pets ADD COLUMN profile_thumbnail_key VARCHAR(500)");
+        // 022 SQL도 사람이 먼저 실행해 둔 경우 (2026-11-17 개발 DB를 직접 고친 상황)
+        jdbc.execute("ALTER TABLE stories ADD COLUMN source_image_urls jsonb NOT NULL DEFAULT '[]'");
 
         var result = flywayFromDevConfig().migrate();
 
         assertThat(result.success).isTrue();
         assertThat(columnExists("webtoons", "thumbnail_key")).isTrue();
+        assertThat(columnExists("stories", "source_image_urls")).isTrue();
     }
 
     @Test

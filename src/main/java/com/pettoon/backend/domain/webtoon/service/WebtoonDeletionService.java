@@ -68,6 +68,9 @@ public class WebtoonDeletionService {
                 .getResultList();
 
         if (!stories.isEmpty()) {
+            for (Story story : stories) {
+                addAll(files, story.getSourceImageUrls());
+            }
             List<Long> storyIds = stories.stream().map(Story::getId).toList();
             List<Long> commentIds = entityManager
                     .createQuery("select c.id from StoryComment c where c.story.id in :storyIds", Long.class)

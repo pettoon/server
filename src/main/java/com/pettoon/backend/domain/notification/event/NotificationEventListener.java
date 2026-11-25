@@ -21,7 +21,10 @@ public class NotificationEventListener {
             fcmPushService.sendPush(
                     event.recipientId(),
                     event.title(),
-                    event.body()
+                    event.body(),
+                    event.type(),
+                    event.storyId(),
+                    event.actorUserId()
             );
 
         } catch (Exception e) {

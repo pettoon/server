@@ -12,6 +12,8 @@ import java.util.List;
  * @param sourceImageUrls  만화를 만들 때 올린 원본 사진
  * @param albumIds         이 만화를 담은 앨범
  * @param linkedStoryCount 이 만화로 올린 스토리 수 (삭제 알럿용)
+ * @param generationId     이 만화를 만든 생성 건 ID (컷 수정 시작용)
+ * @param revisionUsed     컷 수정을 이미 썼는지 (생성 건당 1회)
  */
 public record WebtoonDetailResponse(
         @Schema(description = "만화 ID", example = "16")
@@ -45,6 +47,12 @@ public record WebtoonDetailResponse(
         List<Long> albumIds,
 
         @Schema(description = "이 만화로 올린 스토리 수(삭제 알럿용)", example = "2")
-        long linkedStoryCount
+        long linkedStoryCount,
+
+        @Schema(description = "이 만화를 만든 생성 건 ID. 컷 수정(POST /webtoon-generations/{generationId}/revisions)에 쓴다", example = "42")
+        Long generationId,
+
+        @Schema(description = "이 생성 건에서 컷 수정을 이미 썼는지(생성 건당 1회). true면 수정하기 버튼을 막는다", example = "false")
+        boolean revisionUsed
 ) {
 }

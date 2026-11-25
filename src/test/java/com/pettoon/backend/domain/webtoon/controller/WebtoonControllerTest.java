@@ -278,7 +278,7 @@ class WebtoonControllerTest {
     void 상세_조회는_상세를_돌려주고_없으면_404이다() throws Exception {
         when(webtoonService.getDetail(USER_ID, 5L)).thenReturn(new WebtoonDetailResponse(
                 5L, "https://signed/r.png", List.of("c1", "c2", "c3"), "문구", List.of("HAPPY"), List.of("행복"),
-                LocalDate.of(2026, 10, 27), List.of("s1", "s2", "s3"), true, List.of(3L), 2L));
+                LocalDate.of(2026, 10, 27), List.of("s1", "s2", "s3"), true, List.of(3L), 2L, 42L, true));
         when(webtoonService.getDetail(USER_ID, 99L))
                 .thenThrow(new CustomException(CustomErrorCode.WEBTOON_NOT_FOUND));
 
@@ -289,7 +289,9 @@ class WebtoonControllerTest {
                 .andExpect(jsonPath("$.data.tagNames[0]").value("행복"))
                 .andExpect(jsonPath("$.data.isFavorite").value(true))
                 .andExpect(jsonPath("$.data.albumIds[0]").value(3))
-                .andExpect(jsonPath("$.data.linkedStoryCount").value(2));
+                .andExpect(jsonPath("$.data.linkedStoryCount").value(2))
+                .andExpect(jsonPath("$.data.generationId").value(42))
+                .andExpect(jsonPath("$.data.revisionUsed").value(true));
 
         mockMvc.perform(get("/api/webtoons/99"))
                 .andExpect(status().isNotFound())
@@ -300,7 +302,7 @@ class WebtoonControllerTest {
     void 일기_문구_수정은_본문의_content를_서비스에_전달한다() throws Exception {
         when(webtoonService.updateContent(USER_ID, 5L, "새 문구")).thenReturn(new WebtoonDetailResponse(
                 5L, "https://signed/r.png", List.of(), "새 문구", List.of(), List.of(),
-                LocalDate.of(2026, 10, 27), List.of(), false, List.of(), 0L));
+                LocalDate.of(2026, 10, 27), List.of(), false, List.of(), 0L, 42L, false));
 
         mockMvc.perform(patch("/api/webtoons/5")
                         .contentType(MediaType.APPLICATION_JSON)

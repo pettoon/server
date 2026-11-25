@@ -112,9 +112,9 @@ public class JdbcTestData {
 
     public long insertStory(long ownerId, long webtoonId) {
         jdbcTemplate.update(
-                "INSERT INTO stories (user_id, webtoon_id, source_image_urls, visibility, "
+                "INSERT INTO stories (user_id, webtoon_id, source_image_urls, visibility, source_images_private, "
                         + "created_at, updated_at) "
-                        + "VALUES (?, ?, '[]' FORMAT JSON, 'PUBLIC', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+                        + "VALUES (?, ?, '[]' FORMAT JSON, 'PUBLIC', false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
                 ownerId, webtoonId);
         return jdbcTemplate.queryForObject("SELECT MAX(id) FROM stories", Long.class);
     }

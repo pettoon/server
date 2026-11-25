@@ -116,7 +116,7 @@ class RevisionServiceTest {
         when(generationRepository.findByIdAndUser_Id(6L, USER_ID)).thenReturn(Optional.of(parent));
         stubFilesExist();
         doThrow(new CustomException(CustomErrorCode.INAPPROPRIATE_PROMPT))
-                .when(promptGuard).check(USER_ID, " 창밖을 보고 있어요 ");
+                .when(promptGuard).check(USER_ID, "창밖을 보고 있어요");
 
         assertCode(() -> service.create(USER_ID, 6L, request(RevisionType.COMPLETED_RESULT, 1)),
                 CustomErrorCode.INAPPROPRIATE_PROMPT);
@@ -240,6 +240,47 @@ class RevisionServiceTest {
     }
 
     @Test
+    void 원본_이미지_변경_수정은_설명이_비어_있어도_사진만으로_다시_그린다() {
+        for (String blank : new String[]{null, "", "   "}) {
+            WebtoonGeneration parent = succeededParent();
+            when(generationRepository.findByIdAndUser_Id(6L, USER_ID)).thenReturn(Optional.of(parent));
+            stubFilesExist();
+            stubReserve(parent, 0, 0);
+
+            GenerationCreateResponse response = service.create(USER_ID, 6L,
+                    new RevisionCreateRequest(RevisionType.SOURCE_IMAGE, 2, blank, null));
+
+            assertThat(response.generationId()).isEqualTo(55L);
+        }
+
+        ArgumentCaptor<WebtoonGeneration> saved = ArgumentCaptor.forClass(WebtoonGeneration.class);
+        verify(generationRepository, org.mockito.Mockito.times(3)).save(saved.capture());
+        assertThat(saved.getAllValues()).allSatisfy(revision -> assertThat(revision.getPrompt()).isNull());
+
+        ArgumentCaptor<GenerationJobRunner.RevisionJob> job = ArgumentCaptor.forClass(GenerationJobRunner.RevisionJob.class);
+        verify(jobRunner, org.mockito.Mockito.times(3)).submitRevision(job.capture());
+        assertThat(job.getAllValues()).allSatisfy(j -> {
+            assertThat(j.sourceKey()).isEqualTo(SOURCES.get(1));
+            assertThat(j.prompt()).contains("second image", "middle panel", "based on the second image")
+                    .doesNotContain("with this change");
+        });
+    }
+
+    @Test
+    void 완성된_결과에서_수정은_설명이_비어_있으면_400이다() {
+        for (String blank : new String[]{null, "", "   "}) {
+            WebtoonGeneration parent = succeededParent();
+            lenient().when(generationRepository.findByIdAndUser_Id(6L, USER_ID)).thenReturn(Optional.of(parent));
+
+            assertCode(() -> service.create(USER_ID, 6L, new RevisionCreateRequest(RevisionType.COMPLETED_RESULT, 1, blank, null)),
+                    CustomErrorCode.INVALID_INPUT);
+        }
+
+        verify(generationRepository, never()).save(any());
+        verifyNoInteractions(jobRunner);
+    }
+
+    @Test
     void 완성된_결과에서_수정은_원본_사진을_보내지_않는다() {
         WebtoonGeneration parent = succeededParent();
         when(generationRepository.findByIdAndUser_Id(6L, USER_ID)).thenReturn(Optional.of(parent));
@@ -356,5 +397,28 @@ class RevisionServiceTest {
                 CustomErrorCode.GENERATION_BUSY);
 
         verify(generationRepository).deleteById(55L);
+    }
+
+    @Test
+    void 검수_계정은_일_월_한도를_넘어도_수정할_수_있다() {
+        WebtoonGeneration parent = succeededParent();
+        when(generationRepository.findByIdAndUser_Id(6L, USER_ID)).thenReturn(Optional.of(parent));
+        stubFilesExist();
+        User reviewer = mock(User.class);
+        when(reviewer.isReviewAccount()).thenReturn(true);
+        when(generationRepository.findUserForUpdate(USER_ID)).thenReturn(Optional.of(reviewer));
+        when(generationRepository.existsByParent_IdAndKind(6L, "REVISION")).thenReturn(false);
+        when(generationRepository.findById(6L)).thenReturn(Optional.of(parent));
+        when(generationRepository.save(any(WebtoonGeneration.class))).thenAnswer(invocation -> {
+            WebtoonGeneration saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", 56L);
+            return saved;
+        });
+
+        service.create(USER_ID, 6L, request(RevisionType.SOURCE_IMAGE, 1));
+
+        verify(quotaService, never()).usedToday(any());
+        verify(quotaService, never()).usedThisMonth(any());
+        verify(jobRunner).submitRevision(any());
     }
 }
