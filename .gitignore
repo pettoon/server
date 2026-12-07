@@ -43,3 +43,17 @@ out/
 
 ### Firebase service account ###
 /secrets/
+
+### Security and private keys ###
+*.pem
+*.key
+*.p12
+*.jks
+
+### Internal documentation ###
+/DB_접속_안내.md
+/docs/QA_갤러리_이미지_미노출_확인결과.md
+/docs/S3_이미지_업로드_가이드.md
+/docs/개발서버_자동배포_설정.md
+/docs/서버_로그_확인_가이드.md
+/docs/스토어_검수_로그인_안내.md
