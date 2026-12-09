@@ -10,14 +10,7 @@
 
 ## ✨ 주요 기능
 
-<p align="center">
-  <img src="./README-images/onboarding1.png" width="16%" alt="온보딩 1"/>
-  <img src="./README-images/onboarding2.png" width="16%" alt="온보딩 2"/>
-  <img src="./README-images/onboarding3.png" width="16%" alt="온보딩 3"/>
-  <img src="./README-images/onboarding4.png" width="16%" alt="온보딩 4"/>
-  <img src="./README-images/login.png" width="16%" alt="로그인 화면"/>
-  <img src="./README-images/home.png" width="16%" alt="홈 화면"/>
-</p>
+<img src="./README-images/onboarding.png" width="100%" alt="온보딩과 로그인 화면"/>
 
 <img src="./README-images/feature1.jpg" width="100%"/>
 
